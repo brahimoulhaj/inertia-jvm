@@ -53,10 +53,6 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 
 ### Server
 
-> [!NOTE]
-> Version 0.1.0 is not on Maven Central yet. Until then, run `./gradlew publishToMavenLocal` in a clone of this
-> repository, and use version `0.1.0-SNAPSHOT` from `mavenLocal()`.
-
 ```groovy
 implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.1.0'
 ```
