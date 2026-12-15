@@ -19,11 +19,11 @@
 
 ## Listing on the Inertia website
 
-After the first release, open a pull request against [inertiajs/docs](https://github.com/inertiajs/docs)
+After 0.2.0, the first release with Ktor, open a pull request against [inertiajs/docs](https://github.com/inertiajs/docs)
 that adds this row to the community adapters table:
 
 ```markdown
-| Java | Spring Boot, Any (Servlet) | [brahimoulhaj/inertia-jvm](https://github.com/brahimoulhaj/inertia-jvm) | v3 (partial) |
+| Java, Kotlin | Spring Boot, Ktor, Any (Servlet) | [brahimoulhaj/inertia-jvm](https://github.com/brahimoulhaj/inertia-jvm) | v3 (partial) |
 ```
 
 It is partial because Precognition and the DevTools protocol are not implemented.
