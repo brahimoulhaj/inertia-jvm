@@ -1,0 +1,9 @@
+description = 'Inertia.js v3 adapter for any Jakarta Servlet application'
+
+dependencies {
+    api project(':inertia-core')
+    compileOnly "jakarta.servlet:jakarta.servlet-api:$servletVersion"
+
+    testImplementation "tools.jackson.core:jackson-databind:$jacksonVersion"
+    testImplementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.14'
+}

@@ -1,0 +1,77 @@
+package com.azayr.inertia.spring;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.core.io.Resource;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+
+/**
+ * Settings of the Inertia adapter.
+ *
+ * @param rootTemplate        HTML document of full page loads
+ * @param encryptHistory      whether clients encrypt page data in the browser history by default
+ * @param preserveBigIntegers whether integers outside JavaScript's safe range are sent as BigInt values
+ * @param allErrors           whether invalid fields get all their messages as an array, instead of the first one
+ */
+@ConfigurationProperties("inertia")
+public record InertiaProperties(
+        @DefaultValue("classpath:/templates/app.html") Resource rootTemplate,
+        @DefaultValue("false") boolean encryptHistory,
+        @DefaultValue("false") boolean preserveBigIntegers,
+        @DefaultValue("false") boolean allErrors,
+        @DefaultValue Vite vite,
+        @DefaultValue Ssr ssr) {
+
+    /**
+     * Frontend assets.
+     *
+     * @param enabled      whether to load assets built or served by Vite
+     * @param hotFile      file that holds the URL of the Vite dev server while it runs
+     * @param entry        entry module, relative to the Vite root
+     * @param manifest     manifest of the Vite build
+     * @param assetUrl     base URL of the built assets, such as a CDN; the context path by default
+     * @param reactRefresh whether to set up React Fast Refresh; by default, for .jsx and .tsx entries
+     */
+    public record Vite(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("vite.hot") Path hotFile,
+            @DefaultValue("main.tsx") String entry,
+            @DefaultValue("classpath:/static/.vite/manifest.json") Resource manifest,
+            String assetUrl,
+            Boolean reactRefresh) {
+    }
+
+    /**
+     * Server-side rendering.
+     *
+     * @param enabled      whether to render full page loads on the server
+     * @param url          render endpoint of the SSR server; the Vite dev server is used while it runs
+     * @param timeout      how long to wait for a rendered page
+     * @param except       path patterns to leave to the client, such as /admin/**
+     * @param throwOnError whether a failed render fails the request, instead of leaving it to the client
+     */
+    public record Ssr(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("http://127.0.0.1:13714/render") String url,
+            @DefaultValue("3s") Duration timeout,
+            @DefaultValue List<String> except,
+            @DefaultValue("false") boolean throwOnError,
+            @DefaultValue Process process) {
+    }
+
+    /**
+     * SSR server run as a child process.
+     *
+     * @param enabled whether the application starts the SSR server and keeps it running
+     * @param command Node executable
+     * @param entry   SSR bundle to run
+     */
+    public record Process(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("node") String command,
+            @DefaultValue("build/ssr/main.js") Path entry) {
+    }
+}

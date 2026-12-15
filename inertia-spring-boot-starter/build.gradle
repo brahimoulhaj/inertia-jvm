@@ -1,0 +1,21 @@
+description = 'Inertia.js v3 adapter for Spring Boot'
+
+configurations {
+    testImplementation.extendsFrom compileOnly
+}
+
+dependencies {
+    api project(':inertia-servlet')
+    api "org.springframework.boot:spring-boot-starter-webmvc:$springBootVersion"
+
+    // Optional integrations, active only when the application brings them.
+    compileOnly "org.springframework.boot:spring-boot-starter-webmvc-test:$springBootVersion"
+    compileOnly 'org.springframework.data:spring-data-commons:4.0.0'
+
+    annotationProcessor "org.springframework.boot:spring-boot-configuration-processor:$springBootVersion"
+    annotationProcessor "org.springframework.boot:spring-boot-autoconfigure-processor:$springBootVersion"
+
+    testImplementation "org.springframework.boot:spring-boot-starter-validation:$springBootVersion"
+    testImplementation "org.springframework.boot:spring-boot-starter-security:$springBootVersion"
+    testImplementation "org.springframework.boot:spring-boot-starter-security-test:$springBootVersion"
+}

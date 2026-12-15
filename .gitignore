@@ -1,0 +1,8 @@
+.gradle/
+build/
+node_modules/
+.idea/
+*.iml
+.DS_Store
+vite.hot
+example/src/main/resources/static/

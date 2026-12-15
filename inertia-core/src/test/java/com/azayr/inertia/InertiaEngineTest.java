@@ -1,0 +1,252 @@
+package com.azayr.inertia;
+
+import com.azayr.inertia.jackson.JacksonCodec;
+import com.azayr.inertia.ssr.HttpSsrGateway;
+import com.azayr.inertia.ssr.SsrException;
+import com.azayr.inertia.view.HtmlTemplate;
+import com.azayr.inertia.vite.AssetProvider;
+import com.azayr.inertia.vite.ViteAssets;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.ByteArrayInputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import static com.azayr.inertia.FakeRequest.get;
+import static com.azayr.inertia.FakeRequest.inertia;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class InertiaEngineTest {
+
+    private static final String TEMPLATE =
+            "<title>{{ title }}</title>{{ inertiaHead }}{{ vite }}<body>{{ inertia }}</body>";
+    private static final String MANIFEST = """
+            {"main.tsx": {"file": "assets/main-1.js", "css": ["assets/main-1.css"], "imports": ["_dep.js"],
+                          "dynamicImports": ["Page.tsx"]},
+             "_dep.js": {"file": "assets/dep-1.js", "css": ["assets/dep-1.css"]},
+             "Page.tsx": {"file": "assets/Page-1.js", "css": ["assets/Page-1.css"]}}""";
+
+    @TempDir
+    Path dir;
+
+    private final JacksonCodec json = new JacksonCodec(JsonMapper.builder().build());
+
+    private InertiaEngine.Builder engine() {
+        return InertiaEngine.builder(json, new HtmlTemplate(TEMPLATE));
+    }
+
+    private ViteAssets vite(String manifest) {
+        return new ViteAssets(json, dir.resolve("vite.hot"), "main.tsx",
+                () -> manifest == null ? null : new ByteArrayInputStream(manifest.getBytes(StandardCharsets.UTF_8)),
+                null, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> page(InertiaReply reply) {
+        return (Map<String, Object>) json.read(reply.body());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void htmlEmbedsThePageSafely(boolean mapperEscapesSlashes) {
+        JacksonCodec codec = new JacksonCodec(JsonMapper.builder()
+                .configure(JsonWriteFeature.ESCAPE_FORWARD_SLASHES, mapperEscapesSlashes).build());
+        String hostile = "</script><script>alert(1)</script> \\/ {{ vite }} & é";
+        InertiaReply reply = InertiaEngine.builder(codec, new HtmlTemplate(TEMPLATE)).build()
+                .respond(Inertia.render("P", Map.of("x", hostile)).withViewData("title", "<b>").status(404), get("/p"));
+
+        assertThat(reply.status()).isEqualTo(404);
+        assertThat(reply.headers()).containsEntry("Content-Type", "text/html;charset=UTF-8")
+                .containsEntry("Vary", "X-Inertia").doesNotContainKey("X-Inertia");
+        String open = "<script data-page=\"app\" type=\"application/json\">";
+        assertThat(reply.body()).startsWith("<title>&lt;b&gt;</title>").endsWith("</script>\n<div id=\"app\"></div></body>");
+        int start = reply.body().indexOf(open) + open.length();
+        String embedded = reply.body().substring(start, reply.body().indexOf("</script>", start));
+        Map<?, ?> page = (Map<?, ?>) codec.read(embedded);
+        assertThat(((Map<?, ?>) page.get("props")).get("x")).isEqualTo(hostile);
+    }
+
+    @Test
+    void jsonResponseHeaders() {
+        InertiaReply reply = engine().build().respond(Inertia.render("P"), inertia("GET", "/"));
+        assertThat(reply.headers()).containsOnly(Map.entry("Vary", "X-Inertia"), Map.entry("X-Inertia", "true"),
+                Map.entry("Content-Type", "application/json"));
+    }
+
+    @Test
+    void staleVersionReloadsOnlyGets() {
+        InertiaEngine engine = engine().assets(vite(MANIFEST)).build();
+        String version = vite(MANIFEST).version();
+        assertThat(version).hasSize(32);
+
+        InertiaReply reply = engine.intercept(inertia("GET", "/a?b=1").with("X-Inertia-Version", "old")).orElseThrow();
+        assertThat(reply.status()).isEqualTo(409);
+        assertThat(reply.headers()).containsEntry("X-Inertia-Location", "https://example.com/a?b=1")
+                .containsEntry("X-Inertia-Version", version).doesNotContainKey("X-Inertia");
+
+        assertThat(engine.intercept(inertia("GET", "/"))).as("missing header").isPresent();
+        assertThat(engine.intercept(inertia("GET", "/").with("X-Inertia-Version", version))).isEmpty();
+        assertThat(engine.intercept(inertia("POST", "/").with("X-Inertia-Version", "old"))).isEmpty();
+        assertThat(engine.intercept(get("/"))).isEmpty();
+        assertThat(engine().build().intercept(inertia("GET", "/"))).as("untracked version").isEmpty();
+    }
+
+    @Test
+    void redirects() {
+        InertiaEngine engine = engine().build();
+        assertThat(engine.respond(Inertia.redirect("/x"), inertia("DELETE", "/")).status()).isEqualTo(303);
+        assertThat(engine.respond(Inertia.redirect("/x"), inertia("POST", "/")).status()).isEqualTo(302);
+        assertThat(engine.respond(Inertia.redirect("/x"), new FakeRequest("DELETE", "/")).status()).isEqualTo(302);
+
+        InertiaReply fragment = engine.respond(Inertia.redirect("/x#y"), inertia("GET", "/"));
+        assertThat(fragment.status()).isEqualTo(409);
+        assertThat(fragment.headers()).containsEntry("X-Inertia-Redirect", "/x#y").doesNotContainKey("Location");
+        assertThat(engine.respond(Inertia.redirect("/x#y"), inertia("GET", "/").with("Purpose", "prefetch")).status())
+                .isEqualTo(302);
+
+        FakeRequest mounted = inertia("GET", "/app/a");
+        mounted.contextPath = "/app";
+        assertThat(engine.respond(Inertia.redirect("/x"), mounted).headers()).containsEntry("Location", "/app/x");
+    }
+
+    @Test
+    void externalLocation() {
+        InertiaEngine engine = engine().build();
+        InertiaReply reply = engine.respond(Inertia.location("https://pay.test/#x"), inertia("POST", "/"));
+        assertThat(reply.status()).isEqualTo(409);
+        assertThat(reply.headers()).containsEntry("X-Inertia-Location", "https://pay.test/#x");
+        assertThat(engine.respond(Inertia.location("https://pay.test"), get("/")).headers())
+                .containsEntry("Location", "https://pay.test");
+    }
+
+    @Test
+    void backStaysOnThisSite() {
+        InertiaEngine engine = engine().build();
+        Map<String, String> expected = Map.of(
+                "https://example.com/users/new?x=1", "/users/new?x=1",
+                "https://evil.test/phish", "/phish",
+                "https://evil.test//evil.test/phish", "/fallback",
+                "https://evil.test/\\evil.test", "/fallback",
+                "https://example.com", "/fallback",
+                "garbage", "/fallback");
+        expected.forEach((referer, location) -> assertThat(engine.respond(Inertia.back("/fallback"),
+                inertia("POST", "/").with("Referer", referer)).headers()).as(referer).containsEntry("Location", location));
+        assertThat(engine.respond(Inertia.back(), inertia("POST", "/")).headers()).containsEntry("Location", "/");
+    }
+
+    @Test
+    void errorsAndFlashSurviveOneRedirect() {
+        InertiaEngine engine = engine().build();
+        FakeRequest post = inertia("POST", "/users");
+        engine.respond(Inertia.back().errors(Map.of("email", List.of("taken", "invalid"))).error("name", "required")
+                .flash("toast", "oops").clearHistory().preserveFragment(), post);
+
+        FakeRequest next = inertia("GET", "/users").after(post);
+        Map<String, Object> page = page(engine.respond(Inertia.render("U"), next));
+        assertThat(page).containsEntry("props", Map.of("errors", Map.of("email", "taken", "name", "required")))
+                .containsEntry("flash", Map.of("toast", "oops"))
+                .containsEntry("clearHistory", true).containsEntry("preserveFragment", true);
+        assertThat(next.session).isEmpty();
+
+        assertThat(page(engine.respond(Inertia.render("U"), inertia("GET", "/users").after(next))))
+                .doesNotContainKeys("flash", "clearHistory", "preserveFragment");
+
+        assertThat(page(engine.respond(Inertia.render("U"),
+                inertia("GET", "/users").after(post).with("X-Inertia-Error-Bag", "create"))).get("props"))
+                .isEqualTo(Map.of("errors", Map.of("create", Map.of("email", "taken", "name", "required"))));
+        assertThat(page(engine().allErrors(true).build().respond(Inertia.render("U"),
+                inertia("GET", "/users").after(post))).get("props").toString()).contains("[taken, invalid]");
+    }
+
+    @Test
+    void namedBags() {
+        FakeRequest post = inertia("POST", "/");
+        engine().build().respond(Inertia.back().errors("login", Map.of("email", "bad")), post);
+        assertThat(page(engine().build().respond(Inertia.render("U"), inertia("GET", "/").after(post))).get("props"))
+                .isEqualTo(Map.of("errors", Map.of("login", Map.of("email", "bad"))));
+    }
+
+    @Test
+    void encryptHistoryDefaultAndOverride() {
+        InertiaEngine engine = engine().encryptHistory(true).build();
+        assertThat(page(engine.respond(Inertia.render("P"), inertia("GET", "/")))).containsEntry("encryptHistory", true);
+        assertThat(page(engine.respond(Inertia.render("P").encryptHistory(false), inertia("GET", "/"))))
+                .doesNotContainKey("encryptHistory");
+    }
+
+    @Test
+    void builtAssets() {
+        assertThat(vite(MANIFEST).tags("/app")).isEqualTo("""
+                <link rel="stylesheet" href="/app/assets/dep-1.css">
+                <link rel="stylesheet" href="/app/assets/main-1.css">
+                <link rel="modulepreload" href="/app/assets/dep-1.js">
+                <script type="module" src="/app/assets/main-1.js"></script>
+                """);
+        assertThatThrownBy(() -> vite(null).tags("")).hasMessageContaining("build the frontend");
+        assertThatThrownBy(() -> vite("{}").tags("")).hasMessageContaining("no entry 'main.tsx'");
+    }
+
+    @Test
+    void devServerAssets() throws Exception {
+        Files.writeString(dir.resolve("vite.hot"), "http://localhost:5174/\n");
+        ViteAssets assets = vite(null);
+        assertThat(assets.version()).isEqualTo("dev");
+        assertThat(assets.tags("/app")).contains("http://localhost:5174/@react-refresh",
+                "src=\"http://localhost:5174/@vite/client\"", "src=\"http://localhost:5174/main.tsx\"");
+        Files.delete(dir.resolve("vite.hot"));
+        assertThat(assets.devServerUrl()).isEmpty();
+    }
+
+    @Test
+    void templateMustHavePlaceholders() {
+        assertThatThrownBy(() -> new HtmlTemplate("<body>{{ inertia }}</body>")).hasMessageContaining("inertiaHead");
+    }
+
+    @Test
+    void ssrRendersOrFallsBack() throws Exception {
+        String[] answer = {"200", "{\"head\":[\"<title>T</title>\"],\"body\":\"<div>$1 {{ vite }}</div>\"}"};
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/render", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = answer[1].getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(Integer.parseInt(answer[0]), body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/render";
+        InertiaEngine lenient = engine().ssr(ssr(url, false)).build();
+        InertiaEngine strict = engine().ssr(ssr(url, true)).build();
+        try {
+            assertThat(lenient.respond(Inertia.render("P"), get("/")).body())
+                    .isEqualTo("<title></title><title>T</title><body><div>$1 {{ vite }}</div></body>");
+            assertThat(lenient.respond(Inertia.render("P").withoutSsr(), get("/")).body()).contains("id=\"app\"");
+
+            answer[0] = "500";
+            answer[1] = "{\"error\":\"window is not defined\",\"hint\":\"h\"}";
+            assertThat(lenient.respond(Inertia.render("P"), get("/")).body()).contains("<div id=\"app\">");
+            assertThatThrownBy(() -> strict.respond(Inertia.render("P"), get("/")))
+                    .isInstanceOf(SsrException.class).hasRootCauseMessage("HTTP 500 window is not defined. h");
+        } finally {
+            server.stop(0);
+        }
+        assertThat(lenient.respond(Inertia.render("P"), get("/")).body()).as("server down").contains("<div id=\"app\">");
+    }
+
+    private HttpSsrGateway ssr(String url, boolean throwOnError) {
+        return new HttpSsrGateway(json, AssetProvider.none(), url, Duration.ofSeconds(2), throwOnError);
+    }
+}

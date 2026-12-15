@@ -1,0 +1,10 @@
+description = 'Framework-neutral server-side implementation of the Inertia.js v3 protocol'
+
+dependencies {
+    implementation "org.slf4j:slf4j-api:$slf4jVersion"
+
+    // Only needed by JacksonCodec. Bring your own JsonCodec to avoid Jackson 3.
+    compileOnly "tools.jackson.core:jackson-databind:$jacksonVersion"
+
+    testImplementation "tools.jackson.core:jackson-databind:$jacksonVersion"
+}

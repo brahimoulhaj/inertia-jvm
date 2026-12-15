@@ -1,0 +1,152 @@
+package com.azayr.inertia.spring;
+
+import com.azayr.inertia.InertiaRequest;
+import com.azayr.inertia.vite.AssetProvider;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static com.azayr.inertia.spring.test.InertiaMockMvc.inertia;
+import static com.azayr.inertia.spring.test.InertiaMockMvc.page;
+import static com.azayr.inertia.spring.test.InertiaMockMvc.partialReload;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class InertiaStarterTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    AssetProvider assets;
+
+    private MockHttpServletRequestBuilder visit(MockHttpServletRequestBuilder request) {
+        return request.with(inertia(assets.version())).header("Referer", "http://localhost/form")
+                .header("X-XSRF-TOKEN", "t").cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t"));
+    }
+
+    private static MockHttpServletRequestBuilder json(String uri, String body) {
+        return post(uri).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @Test
+    void firstLoadIsHtml() throws Exception {
+        mvc.perform(get("/page")).andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "<title>T</title><script type=\"module\" src=\"/assets/main-1.js\"></script>")))
+                .andExpect(page(p -> p.component("Page").url("/page").prop("n", 5).prop("method", "GET")
+                        .missingProp("slow").deferred("default", "slow").noErrors()));
+    }
+
+    @Test
+    void visitIsJson() throws Exception {
+        mvc.perform(visit(get("/page?x=1"))).andExpect(header().string("X-Inertia", "true"))
+                .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("X-Inertia")))
+                .andExpect(page(p -> p.url("/page?x=1")));
+        mvc.perform(get("/page").with(inertia("stale"))).andExpect(status().isConflict())
+                .andExpect(header().string("X-Inertia-Location", "http://localhost/page"));
+    }
+
+    @Test
+    void assertionsFail() throws Exception {
+        MvcResult result = mvc.perform(get("/page")).andReturn();
+        assertThatThrownBy(() -> page(p -> p.prop("n", 6)).match(result)).isInstanceOf(AssertionError.class)
+                .hasMessage("Expected prop 'n' to be 6 but was 5");
+        assertThatThrownBy(() -> page(p -> p.missingProp("n")).match(result)).isInstanceOf(AssertionError.class);
+        assertThatThrownBy(() -> page(p -> p.deferred("default", "x")).match(result)).isInstanceOf(AssertionError.class);
+    }
+
+    @Test
+    void restControllersWork() throws Exception {
+        mvc.perform(get("/rest-page")).andExpect(page(p -> p.component("Rest")));
+        mvc.perform(get("/rest-json")).andExpect(content().json("{\"plain\":\"json\"}"));
+        mvc.perform(visit(delete("/void"))).andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/form"));
+    }
+
+    @Test
+    void async() throws Exception {
+        MvcResult started = mvc.perform(visit(get("/async"))).andExpect(request().asyncStarted()).andReturn();
+        mvc.perform(asyncDispatch(started)).andExpect(page(p -> p.component("Async")));
+    }
+
+    @Test
+    void errorPagesKeepStatusAndSharedProps() throws Exception {
+        mvc.perform(visit(delete("/missing"))).andExpect(status().isNotFound())
+                .andExpect(page(p -> p.component("Error").prop("method", "DELETE")));
+        mvc.perform(get("/no/such/page")).andExpect(status().isNotFound())
+                .andExpect(page(p -> p.component("Error").url("/no/such/page")));
+    }
+
+    @Test
+    void invalidInputGoesBackWithErrors() throws Exception {
+        for (String uri : new String[]{"/valid", "/manual"}) {
+            MockHttpSession session = new MockHttpSession();
+            mvc.perform(visit(json(uri, "{\"title\":\"\",\"items\":[{\"name\":\"a\"},{\"name\":\"\"}]}")).session(session))
+                    .andExpect(status().isFound()).andExpect(header().string("Location", "/form"));
+            mvc.perform(visit(get("/page")).session(session))
+                    .andExpect(page(p -> p.error("title", "required").error("items.1.name", "required")));
+            mvc.perform(visit(get("/page")).session(session)).andExpect(page(p -> p.noErrors()));
+        }
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(visit(post("/param").param("amount", "1")).session(session)).andExpect(status().isFound());
+        mvc.perform(visit(get("/page")).session(session)).andExpect(page(p -> p.error("amount", "too small")));
+    }
+
+    @Test
+    void otherClientsGetBadRequest() throws Exception {
+        mvc.perform(json("/valid", "{\"title\":\"\"}").header("X-XSRF-TOKEN", "t")
+                .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t"))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void flash() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(visit(json("/valid", "{\"title\":\"x\"}")).session(session)).andExpect(status().isFound());
+        mvc.perform(visit(get("/page")).session(session)).andExpect(page(p -> p.flash("toast", "saved")));
+    }
+
+    @Test
+    void springRedirectsAreAdapted() throws Exception {
+        mvc.perform(visit(put("/view-name"))).andExpect(status().isSeeOther());
+        mvc.perform(visit(put("/admin"))).andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", org.hamcrest.Matchers.endsWith("/login")));
+    }
+
+    @Test
+    void springDataPages() throws Exception {
+        mvc.perform(get("/page").with(partialReload("Page", "slow")).header("ignored", ""))
+                .andExpect(status().isConflict());
+        mvc.perform(visit(get("/scroll"))).andExpect(page(p -> {
+            p.prop("posts.data", new String[]{"b"});
+            assertThat(p.json().path("scrollProps").path("posts").toString()).isEqualTo(
+                    "{\"pageName\":\"page\",\"previousPage\":\"0\",\"nextPage\":2,\"currentPage\":1,\"reset\":false}");
+        }));
+    }
+
+    @Test
+    void requestUnwraps() {
+        var servletRequest = new org.springframework.mock.web.MockHttpServletRequest();
+        InertiaRequest request = new com.azayr.inertia.servlet.ServletInertiaRequest(servletRequest);
+        assertThat(request.unwrap(org.springframework.mock.web.MockHttpServletRequest.class)).isSameAs(servletRequest);
+        assertThat(request.unwrap(String.class)).isNull();
+    }
+}

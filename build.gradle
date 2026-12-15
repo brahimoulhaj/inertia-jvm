@@ -1,0 +1,74 @@
+plugins {
+    id 'com.vanniktech.maven.publish' version '0.37.0' apply false
+}
+
+def libraries = ['inertia-core', 'inertia-servlet', 'inertia-spring-boot-starter']
+
+subprojects {
+    group = rootProject.group
+    version = rootProject.version
+}
+
+configure(subprojects.findAll { it.name in libraries }) {
+    apply plugin: 'java-library'
+    apply plugin: 'com.vanniktech.maven.publish'
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-parameters', '-Xlint:all,-processing,-serial,-classfile']
+    }
+
+    tasks.withType(Javadoc).configureEach {
+        options.addStringOption('Xdoclint:all,-missing', '-quiet')
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+    }
+
+    tasks.named('jar') {
+        manifest {
+            attributes('Automatic-Module-Name': "com.azayr.${project.name.replace('-spring-boot-starter', '.spring').replace('-', '.')}")
+        }
+    }
+
+    dependencies {
+        testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
+        testImplementation "org.assertj:assertj-core:$assertjVersion"
+        testRuntimeOnly "org.junit.platform:junit-platform-launcher:$junitVersion"
+    }
+
+    mavenPublishing {
+        publishToMavenCentral()
+        // Signing is only required for real releases, not for publishToMavenLocal or snapshots.
+        if (!version.toString().endsWith('SNAPSHOT')) {
+            signAllPublications()
+        }
+        pom {
+            name = project.name
+            description = provider { project.description }
+            url = pomUrl
+            inceptionYear = '2026'
+            licenses {
+                license {
+                    name = 'MIT License'
+                    url = 'https://opensource.org/license/mit'
+                }
+            }
+            developers {
+                developer {
+                    id = 'brahimoulhaj'
+                    name = 'Brahim Oulhaj'
+                    url = 'https://github.com/brahimoulhaj'
+                }
+            }
+            scm {
+                url = pomUrl
+                connection = "scm:git:${pomUrl}.git"
+                developerConnection = "scm:git:${pomUrl}.git"
+            }
+        }
+    }
+}

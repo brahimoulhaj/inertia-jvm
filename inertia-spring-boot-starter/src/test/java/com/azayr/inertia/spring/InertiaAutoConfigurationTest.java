@@ -1,0 +1,97 @@
+package com.azayr.inertia.spring;
+
+import com.azayr.inertia.ssr.SsrGateway;
+import com.azayr.inertia.ssr.SsrMarkup;
+import com.azayr.inertia.view.RootView;
+import com.sun.net.httpserver.HttpServer;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class InertiaAutoConfigurationTest {
+
+    private static final AutoConfigurations CONFIGURATIONS =
+            AutoConfigurations.of(InertiaAutoConfiguration.class, JacksonAutoConfiguration.class);
+    private final WebApplicationContextRunner web = new WebApplicationContextRunner().withConfiguration(CONFIGURATIONS);
+
+    @Test
+    void onlyForServletApplications() {
+        new ApplicationContextRunner().withConfiguration(CONFIGURATIONS)
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(RootView.class));
+    }
+
+    @Test
+    void beansCanBeReplaced() {
+        RootView custom = context -> "";
+        web.withBean(RootView.class, () -> custom)
+                .run(context -> assertThat(context.getBean(RootView.class)).isSameAs(custom));
+    }
+
+    @Test
+    void missingTemplateFailsWithInstructions() {
+        web.withPropertyValues("inertia.root-template=classpath:/nope.html").run(context -> assertThat(context)
+                .getFailure().rootCause().hasMessageContaining("set inertia.root-template"));
+    }
+
+    @Test
+    void ssrExcludesPaths() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/render", exchange -> {
+            byte[] body = "{\"head\":[],\"body\":\"ssr\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            web.withPropertyValues("inertia.ssr.enabled=true", "inertia.ssr.except=/admin/**",
+                    "inertia.ssr.url=http://127.0.0.1:" + server.getAddress().getPort() + "/render").run(context -> {
+                SsrGateway ssr = context.getBean(SsrGateway.class);
+                assertThat(ssr.render(request("/app/users"), "{}")).contains(new SsrMarkup("", "ssr"));
+                assertThat(ssr.render(request("/app/admin/users"), "{}")).isEmpty();
+            });
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static com.azayr.inertia.InertiaRequest request(String uri) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
+        request.setContextPath("/app");
+        return new com.azayr.inertia.servlet.ServletInertiaRequest((HttpServletRequest) request);
+    }
+
+    @Test
+    void ssrProcessRestartsAndStops(@TempDir Path dir) throws Exception {
+        Path script = Files.writeString(dir.resolve("ssr.sh"), "echo run >> runs.txt\n");
+        InertiaSsrProcess process = new InertiaSsrProcess(new InertiaProperties.Process(true, "sh", script));
+        process.start();
+        assertThat(process.isRunning()).isTrue();
+        Path runs = dir.resolve("runs.txt");
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+        while ((!Files.exists(runs) || Files.readAllLines(runs).size() < 2) && Instant.now().isBefore(deadline)) {
+            Thread.sleep(50);
+        }
+        process.stop();
+        int count = Files.readAllLines(runs).size();
+        assertThat(count).isGreaterThanOrEqualTo(2);
+        assertThat(process.isRunning()).isFalse();
+        Thread.sleep(2_500);
+        assertThat(Files.readAllLines(runs)).hasSize(count);
+    }
+}

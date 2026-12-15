@@ -1,0 +1,328 @@
+package com.azayr.inertia;
+
+import com.azayr.inertia.ssr.SsrGateway;
+import com.azayr.inertia.ssr.SsrMarkup;
+import com.azayr.inertia.view.RootView;
+import com.azayr.inertia.vite.AssetProvider;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The protocol, independent of any web framework: turns a controller's {@link InertiaResult} into
+ * an {@link InertiaReply}. Thread-safe.
+ *
+ * <p>A framework integration calls {@link #intercept} before the controller, {@link #respond} with
+ * what the controller returned, and {@link #redirect} for redirects issued by other code.
+ */
+public final class InertiaEngine {
+
+    private static final String FLASH = "inertia.flash";
+    private static final String ERRORS = "inertia.errors";
+    private static final String CLEAR_HISTORY = "inertia.clearHistory";
+    private static final String PRESERVE_FRAGMENT = "inertia.preserveFragment";
+
+    private static final Set<String> SEE_OTHER_METHODS = Set.of("PUT", "PATCH", "DELETE", "QUERY");
+
+    private final JsonCodec json;
+    private final RootView rootView;
+    private final AssetProvider assets;
+    private final SsrGateway ssr;
+    private final List<InertiaSharedProps> sharedProps;
+    private final boolean encryptHistory;
+    private final boolean preserveBigIntegers;
+    private final boolean allErrors;
+
+    private InertiaEngine(Builder builder) {
+        this.json = builder.json;
+        this.rootView = builder.rootView;
+        this.assets = builder.assets;
+        this.ssr = builder.ssr;
+        this.sharedProps = List.copyOf(builder.sharedProps);
+        this.encryptHistory = builder.encryptHistory;
+        this.preserveBigIntegers = builder.preserveBigIntegers;
+        this.allErrors = builder.allErrors;
+    }
+
+    public static Builder builder(JsonCodec json, RootView rootView) {
+        return new Builder(json, rootView);
+    }
+
+    /**
+     * Checks the client's asset version. When a reply is present, send it instead of running the
+     * controller: the client reloads the page to fetch the new assets.
+     */
+    public Optional<InertiaReply> intercept(InertiaRequest request) {
+        if (!request.isInertia() || !"GET".equals(request.method())) {
+            return Optional.empty();
+        }
+        String version = assets.version();
+        if (version.equals(Objects.requireNonNullElse(request.header(InertiaHeaders.VERSION), ""))) {
+            return Optional.empty();
+        }
+        InertiaReply reply = InertiaReply.of(409, InertiaHeaders.LOCATION, request.fullUrl());
+        reply.headers().put(InertiaHeaders.VERSION, version);
+        return Optional.of(reply);
+    }
+
+    public InertiaReply respond(InertiaResult result, InertiaRequest request) {
+        if (result instanceof InertiaResponse response) {
+            return render(response, request);
+        }
+        if (result instanceof InertiaRedirect redirect) {
+            return redirect(redirect, request);
+        }
+        String url = ((InertiaLocation) result).url();
+        return request.isInertia()
+                ? InertiaReply.of(409, InertiaHeaders.LOCATION, url)
+                : InertiaReply.of(302, "Location", url);
+    }
+
+    /** Adapts a redirect to what the Inertia client can follow. */
+    public InertiaReply redirect(InertiaRequest request, int status, String location) {
+        if (request.isInertia()) {
+            if (location.contains("#") && !request.isPrefetch()) {
+                return InertiaReply.of(409, InertiaHeaders.REDIRECT, location);
+            }
+            if (status == 302 && SEE_OTHER_METHODS.contains(request.method())) {
+                return InertiaReply.of(303, "Location", location);
+            }
+        }
+        return InertiaReply.of(status, "Location", location);
+    }
+
+    private InertiaReply redirect(InertiaRedirect redirect, InertiaRequest request) {
+        InertiaSession session = request.session();
+        if (!redirect.flash.isEmpty()) {
+            Map<String, Object> flash = storedMap(session.get(FLASH));
+            flash.putAll(redirect.flash);
+            session.put(FLASH, flash);
+        }
+        if (!redirect.errors.isEmpty()) {
+            session.put(ERRORS, redirect.errors);
+        }
+        if (redirect.clearHistory) {
+            session.put(CLEAR_HISTORY, true);
+        }
+        if (redirect.preserveFragment) {
+            session.put(PRESERVE_FRAGMENT, true);
+        }
+        return redirect(request, 302, target(redirect, request));
+    }
+
+    private static String target(InertiaRedirect redirect, InertiaRequest request) {
+        if (redirect.back) {
+            String previous = pathOf(request.header("Referer"));
+            if (previous != null) {
+                return previous;
+            }
+        }
+        String url = redirect.url;
+        return url.startsWith("/") && !url.startsWith("//") ? request.contextPath() + url : url;
+    }
+
+    /**
+     * Path and query of the referring page. Dropping the origin keeps the redirect on this site
+     * whatever the header says, and works behind a proxy that rewrites the host.
+     */
+    private static String pathOf(String referer) {
+        int scheme = referer == null ? -1 : referer.indexOf("://");
+        int start = scheme < 0 ? -1 : referer.indexOf('/', scheme + 3);
+        if (start < 0) {
+            return null;
+        }
+        String path = referer.substring(start);
+        int fragment = path.indexOf('#');
+        path = fragment < 0 ? path : path.substring(0, fragment);
+        // "//host" and "/\host" would leave the site
+        return path.startsWith("//") || path.contains("\\") ? null : path;
+    }
+
+    private InertiaReply render(InertiaResponse response, InertiaRequest request) {
+        Map<String, Object> page = page(response, request);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Vary", InertiaHeaders.INERTIA);
+
+        String pageJson = json.write(page);
+        if (request.isInertia()) {
+            headers.put(InertiaHeaders.INERTIA, "true");
+            headers.put("Content-Type", "application/json");
+            return new InertiaReply(response.status, headers, pageJson);
+        }
+
+        Optional<SsrMarkup> markup = response.ssr ? ssr.render(request, pageJson) : Optional.empty();
+        String html = rootView.render(new RootView.Context(
+                markup.map(SsrMarkup::head).orElse(""),
+                markup.map(SsrMarkup::body).orElseGet(() -> clientBody(pageJson)),
+                assets.tags(request.contextPath()),
+                response.viewData,
+                request));
+        headers.put("Content-Type", "text/html;charset=UTF-8");
+        return new InertiaReply(response.status, headers, html);
+    }
+
+    private static String clientBody(String pageJson) {
+        // Escaping "<" rules out a closing script tag. It cannot be part of an existing JSON escape
+        // sequence, whereas "/" can: some mappers already write it as "\/".
+        return "<script data-page=\"app\" type=\"application/json\">" + pageJson.replace("<", "\\u003C")
+                + "</script>\n<div id=\"app\"></div>";
+    }
+
+    private Map<String, Object> page(InertiaResponse response, InertiaRequest request) {
+        InertiaSession session = request.session();
+
+        Map<String, Object> shared = new LinkedHashMap<>();
+        Map<String, Object> errors = errors(take(session, ERRORS), request.header(InertiaHeaders.ERROR_BAG));
+        shared.put("errors", Inertia.always(() -> errors));
+        for (InertiaSharedProps provider : sharedProps) {
+            Map<String, ?> props = provider.share(request);
+            if (props != null) {
+                shared.putAll(props);
+            }
+        }
+
+        Map<String, Object> own = new LinkedHashMap<>();
+        if (response.props != null) {
+            own.putAll(ownProps(response.props));
+        }
+        own.putAll(response.extraProps);
+
+        PropsResolver resolver = new PropsResolver(request, response.component);
+        Object props = resolver.resolve(shared, own);
+
+        Map<String, Object> flashData = storedMap(take(session, FLASH));
+        flashData.putAll(response.flash);
+        Object flash = flashData;
+
+        boolean markBigIntegers = Objects.requireNonNullElse(response.preserveBigIntegers, preserveBigIntegers);
+        if (markBigIntegers) {
+            props = BigIntegers.mark(json.toTree(props));
+            flash = BigIntegers.mark(json.toTree(flash));
+        }
+
+        Map<String, Object> page = new LinkedHashMap<>();
+        page.put("component", response.component);
+        page.put("props", props);
+        page.put("url", request.url());
+        page.put("version", assets.version());
+        page.putAll(resolver.metadata());
+        putIfTrue(page, "preserveBigIntegers", markBigIntegers);
+        putIfTrue(page, "clearHistory", take(session, CLEAR_HISTORY) != null || response.clearHistory);
+        putIfTrue(page, "encryptHistory", Objects.requireNonNullElse(response.encryptHistory, encryptHistory));
+        putIfTrue(page, "preserveFragment", take(session, PRESERVE_FRAGMENT) != null);
+        if (!flashData.isEmpty()) {
+            page.put("flash", flash);
+        }
+        return page;
+    }
+
+    private Map<String, Object> ownProps(Object props) {
+        if (props instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((key, value) -> result.put(String.valueOf(key), value));
+            return result;
+        }
+        return json.toMap(props);
+    }
+
+    private Map<String, Object> errors(Object stored, String requestedBag) {
+        Map<String, Object> bags = storedMap(stored);
+        bags.replaceAll((bag, fields) -> {
+            Map<String, Object> messages = storedMap(fields);
+            if (!allErrors) {
+                messages.replaceAll((field, list) -> ((List<?>) list).stream().findFirst().orElse(null));
+            }
+            return messages;
+        });
+        Object defaultBag = bags.get(InertiaRedirect.DEFAULT_BAG);
+        if (defaultBag == null) {
+            return bags;
+        }
+        return requestedBag == null || requestedBag.isBlank()
+                ? storedMap(defaultBag)
+                : storedMap(Map.of(requestedBag, defaultBag));
+    }
+
+    /** A mutable copy of a map this class stored earlier; empty for {@code null}. */
+    private static Map<String, Object> storedMap(Object stored) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (stored instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> result.put((String) key, value));
+        }
+        return result;
+    }
+
+    private static Object take(InertiaSession session, String key) {
+        Object value = session.get(key);
+        if (value != null) {
+            session.remove(key);
+        }
+        return value;
+    }
+
+    private static void putIfTrue(Map<String, Object> page, String key, boolean value) {
+        if (value) {
+            page.put(key, true);
+        }
+    }
+
+    public static final class Builder {
+
+        private final JsonCodec json;
+        private final RootView rootView;
+        private AssetProvider assets = AssetProvider.none();
+        private SsrGateway ssr = SsrGateway.disabled();
+        private final List<InertiaSharedProps> sharedProps = new ArrayList<>();
+        private boolean encryptHistory;
+        private boolean preserveBigIntegers;
+        private boolean allErrors;
+
+        private Builder(JsonCodec json, RootView rootView) {
+            this.json = Objects.requireNonNull(json, "json");
+            this.rootView = Objects.requireNonNull(rootView, "rootView");
+        }
+
+        public Builder assets(AssetProvider assets) {
+            this.assets = Objects.requireNonNull(assets);
+            return this;
+        }
+
+        public Builder ssr(SsrGateway ssr) {
+            this.ssr = Objects.requireNonNull(ssr);
+            return this;
+        }
+
+        /** Adds shared props. Later providers win when keys collide. */
+        public Builder share(InertiaSharedProps props) {
+            this.sharedProps.add(Objects.requireNonNull(props));
+            return this;
+        }
+
+        /** Encrypts history state by default. */
+        public Builder encryptHistory(boolean encrypt) {
+            this.encryptHistory = encrypt;
+            return this;
+        }
+
+        /** Sends integers outside JavaScript's safe range as {@code BigInt} markers by default. */
+        public Builder preserveBigIntegers(boolean preserve) {
+            this.preserveBigIntegers = preserve;
+            return this;
+        }
+
+        /** Sends every message of an invalid field as an array, instead of only the first as a string. */
+        public Builder allErrors(boolean all) {
+            this.allErrors = all;
+            return this;
+        }
+
+        public InertiaEngine build() {
+            return new InertiaEngine(this);
+        }
+    }
+}
