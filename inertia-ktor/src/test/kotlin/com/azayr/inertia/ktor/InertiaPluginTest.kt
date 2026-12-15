@@ -1,6 +1,7 @@
 package com.azayr.inertia.ktor
 
 import com.azayr.inertia.Inertia
+import com.azayr.inertia.Prop
 import com.azayr.inertia.ScrollPage
 import com.azayr.inertia.jackson.JacksonCodec
 import io.ktor.client.HttpClient
@@ -31,6 +32,7 @@ import io.ktor.server.sessions.Sessions
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.delay
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -49,7 +51,11 @@ class InertiaPluginTest {
     @Serializable
     data class User(val id: Int, val name: String)
 
+    @Serializable
+    data class Dashboard(val title: String, @Contextual val stats: Prop<Int>)
+
     private fun Application.routes() = routing {
+        get("/class") { call.respond(Inertia.render("Dashboard", Dashboard("Hi", Inertia.defer { 42 }))) }
         get("/") { call.respond(Inertia.render("Home", mapOf("user" to User(1, "Ada")))) }
         get("/home") { call.respond(Inertia.render("Home", mapOf("user" to User(1, "Ada")))) }
         get("/props") {
@@ -140,6 +146,15 @@ class InertiaPluginTest {
         val reload = client.get("/props") { partial("Props", "stats") }.page()
         assertThat(reload.props()["stats"]).isEqualTo(JsonPrimitive(42))
         assertThat(reload.props()).doesNotContainKey("now")
+    }
+
+    @Test
+    fun `props can be a class that declares deferred props`() = app { client ->
+        val page = client.get("/class") { inertia() }.page()
+        assertThat(page.props().toString()).isEqualTo("""{"errors":{},"title":"Hi"}""")
+        assertThat(page["deferredProps"].toString()).isEqualTo("""{"default":["stats"]}""")
+        val reload = client.get("/class") { partial("Dashboard", "stats") }.page()
+        assertThat(reload.props()["stats"]).isEqualTo(JsonPrimitive(42))
     }
 
     @ParameterizedTest

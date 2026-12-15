@@ -1,9 +1,13 @@
 package com.azayr.inertia.ktor
 
 import com.azayr.inertia.Inertia
+import com.azayr.inertia.Prop
+import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -17,6 +21,12 @@ class KotlinxCodecTest {
 
     @Serializable
     data class Box<T>(val value: T)
+
+    @Serializable
+    data class Page(val title: String, @Contextual val stats: Prop<Int>, @Contextual val more: Prop<Int>? = null)
+
+    @Serializable
+    data class Nested(val page: Page)
 
     class Plain
 
@@ -50,6 +60,22 @@ class KotlinxCodecTest {
         assertThatThrownBy { codec.write(listOf(Inertia.lazy { 1 })) }
             .isInstanceOf(SerializationException::class.java).hasMessageContaining("not inside lists")
         assertThatThrownBy { codec.write(Double.NaN) }.isInstanceOf(SerializationException::class.java)
+    }
+
+    @Test
+    fun `keeps props that a class declares`() {
+        val stats = Inertia.defer { 1 }
+        assertThat(codec.toMap(Page("Home", stats)))
+            .isEqualTo(mapOf("title" to JsonPrimitive("Home"), "stats" to stats, "more" to JsonNull))
+    }
+
+    @Test
+    fun `rejects props of nested classes`() {
+        val page = Page("Home", Inertia.lazy { 1 })
+        assertThatThrownBy { codec.toMap(Nested(page)) }
+            .isInstanceOf(SerializationException::class.java).hasMessageContaining("not inside lists or objects")
+        assertThatThrownBy { codec.write(page) }
+            .isInstanceOf(SerializationException::class.java).hasMessageContaining("not inside lists or objects")
     }
 
     @Test

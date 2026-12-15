@@ -371,7 +371,8 @@ fun Application.module() {
 The [root template](#root-template) and the [client](#client) are set up as for Spring Boot, and
 [`example-ktor`](example-ktor) is a complete server. What differs:
 
-- **Props** are written with kotlinx.serialization, so your classes need `@Serializable`. For Jackson 3, add
+- **Props** are written with kotlinx.serialization, so your classes need `@Serializable`. A class of page props
+  declares deferred and other special props as `@Contextual val stats: Prop<Int>`. For Jackson 3, add
   `tools.jackson.core:jackson-databind` and set `json = JacksonCodec(mapper)`.
 - **Suspending functions** are called in props through `suspending { }`. `share { }` may suspend as it is.
 - **Sessions** are kept in memory by default. With several servers, pass a shared `SessionStorage`:
