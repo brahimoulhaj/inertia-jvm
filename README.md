@@ -29,7 +29,7 @@ class UserController {
 | :--- | :--- | :--- |
 | Spring Boot 4 (Spring MVC) | `inertia-spring-boot-starter` | Available |
 | Any Jakarta Servlet application | `inertia-servlet` | Available |
-| Ktor | | Planned |
+| [Ktor 3](#ktor) | `inertia-ktor` | From 0.2.0, not released yet |
 | Others, such as Quarkus, Micronaut or Javalin | [Build on `inertia-core`](#anything-else) | Contributions welcome |
 
 Requires Java 17. The starter is tested with Spring Boot 4.0, 4.1 and 4.2. WebFlux is not supported.
@@ -46,6 +46,7 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 - [Server-side rendering](#server-side-rendering)
 - [Testing](#testing)
 - [Configuration](#configuration)
+- [Ktor](#ktor)
 - [Other frameworks](#other-frameworks)
 - [Protocol coverage](#protocol-coverage)
 
@@ -327,6 +328,77 @@ request's full URL, which must be the public one.
 Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `SsrGateway`, `RootView` or
 `InertiaEngine`.
 
+## Ktor
+
+```kotlin
+implementation("com.azayr.inertia:inertia-ktor:0.2.0")
+```
+
+```kotlin
+fun Application.module() {
+    install(ContentNegotiation) { json() }   // to receive forms
+    install(Sessions) { inertia() }          // carries errors and flash data across redirects
+    install(InertiaPlugin) {
+        share { call -> mapOf("app" to mapOf("name" to "Acme")) }
+    }
+
+    routing {
+        staticResources("/", "static")
+
+        get("/users") {
+            call.respond(
+                Inertia.render(
+                    "Users/Index",
+                    mapOf(
+                        "users" to users.all(),
+                        "stats" to Inertia.defer(suspending { stats.compute() }),
+                    ),
+                ),
+            )
+        }
+        post("/users") {
+            val form = call.receive<UserForm>()
+            if (users.exists(form.email)) {
+                return@post call.respond(Inertia.back().error("email", "Already taken"))
+            }
+            users.create(form)
+            call.respond(Inertia.redirect("/users").flash("message", "User created"))
+        }
+    }
+}
+```
+
+The [root template](#root-template) and the [client](#client) are set up as for Spring Boot, and
+[`example-ktor`](example-ktor) is a complete server. What differs:
+
+- **Props** are written with kotlinx.serialization, so your classes need `@Serializable`. A class of page props
+  declares deferred and other special props as `@Contextual val stats: Prop<Int>`. For Jackson 3, add
+  `tools.jackson.core:jackson-databind` and set `json = JacksonCodec(mapper)`.
+- **Suspending functions** are called in props through `suspending { }`. `share { }` may suspend as it is.
+- **Sessions** are kept in memory by default. With several servers, pass a shared `SessionStorage`:
+  `inertia(storage)`.
+- **Validation** errors are added with `Inertia.back().errors(map)`. Ktor's `RequestValidation` does not say which
+  field is invalid.
+- **Error pages** are rendered from the `StatusPages` plugin with `call.respond(Inertia.render(...).status(404))`.
+- **Redirects** made with `call.respondRedirect` are adapted to the protocol too.
+
+```kotlin
+install(InertiaPlugin) {
+    rootTemplate = "templates/app.html"
+    encryptHistory = true
+    vite {
+        entry = "main.tsx"
+        assetUrl = "https://cdn.example.com"
+    }
+    ssr {
+        except { call -> call.request.path().startsWith("/admin") }
+        process(command = "node", entry = Path.of("/opt/ssr/main.js"))   // run the SSR server too
+    }
+}
+```
+
+Behind a reverse proxy, install `XForwardedHeaders`.
+
 ## Other frameworks
 
 ### Servlet
@@ -375,7 +447,7 @@ This adapter targets **Inertia v3** and was checked with `@inertiajs/react` 3.11
 | Flash data | Yes |
 | History encryption, big integers | Yes |
 | Server-side rendering | Yes |
-| Testing helpers | Yes |
+| Testing helpers | Spring Boot only |
 | Precognition | No |
 | DevTools protocol | No |
 
@@ -386,6 +458,7 @@ This adapter targets **Inertia v3** and was checked with `@inertiajs/react` 3.11
 ./gradlew check -PspringBootVersion=4.2.0        # against another Spring Boot version
 cd example && npm install && npm run dev         # example frontend
 ./gradlew :example:bootRun                       # example server, on http://localhost:8080
+./gradlew :example-ktor:run                      # the same with Ktor
 ```
 
 ## License

@@ -1,8 +1,10 @@
 plugins {
     id 'com.vanniktech.maven.publish' version '0.37.0' apply false
+    id 'org.jetbrains.kotlin.jvm' version "$kotlinVersion" apply false
+    id 'org.jetbrains.kotlin.plugin.serialization' version "$kotlinVersion" apply false
 }
 
-def libraries = ['inertia-core', 'inertia-servlet', 'inertia-spring-boot-starter']
+def libraries = ['inertia-core', 'inertia-servlet', 'inertia-spring-boot-starter', 'inertia-ktor']
 
 subprojects {
     group = rootProject.group

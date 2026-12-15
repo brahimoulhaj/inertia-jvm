@@ -1,0 +1,153 @@
+package com.azayr.inertia.ktor
+
+import com.azayr.inertia.InertiaEngine
+import com.azayr.inertia.JsonCodec
+import com.azayr.inertia.ssr.HttpSsrGateway
+import com.azayr.inertia.ssr.SsrGateway
+import com.azayr.inertia.ssr.SsrProcess
+import com.azayr.inertia.view.HtmlTemplate
+import com.azayr.inertia.view.RootView
+import com.azayr.inertia.vite.AssetProvider
+import com.azayr.inertia.vite.ViteAssets
+import io.ktor.server.application.ApplicationCall
+import io.ktor.utils.io.KtorDsl
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Path
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+
+/** Configuration of [InertiaPlugin]. */
+@KtorDsl
+public class InertiaPluginConfig {
+
+    /** Converts props to JSON. Use `JacksonCodec` for Jackson 3. */
+    public var json: JsonCodec = KotlinxCodec()
+
+    /** Classpath resource of the HTML document of full page loads. */
+    public var rootTemplate: String = "templates/app.html"
+
+    /** Renders the HTML document with a template engine, instead of [rootTemplate]. */
+    public var rootView: RootView? = null
+
+    /** Encrypts page data in the browser history by default. */
+    public var encryptHistory: Boolean = false
+
+    /** Sends integers JavaScript cannot represent as `BigInt` by default. */
+    public var preserveBigIntegers: Boolean = false
+
+    /** Sends all messages of an invalid field as a list, instead of just the first. */
+    public var allErrors: Boolean = false
+
+    private val vite = ViteConfig()
+    private val ssr = SsrConfig()
+    private val shared = mutableListOf<suspend (ApplicationCall) -> Map<String, Any?>>()
+
+    /** Adds props to every page. A page's own prop wins when names collide, then the last one shared. */
+    public fun share(props: suspend (call: ApplicationCall) -> Map<String, Any?>) {
+        shared += props
+    }
+
+    /** Configures frontend assets. */
+    public fun vite(configure: ViteConfig.() -> Unit) {
+        vite.configure()
+    }
+
+    /** Enables and configures server-side rendering. */
+    public fun ssr(configure: SsrConfig.() -> Unit = {}) {
+        ssr.enabled = true
+        ssr.configure()
+    }
+
+    internal fun ssrProcess(): SsrProcess? = ssr.process
+
+    internal fun engine(classLoader: ClassLoader): InertiaEngine {
+        val assets = vite.build(json, classLoader)
+        val builder = InertiaEngine.builder(json, rootView ?: template(classLoader))
+            .assets(assets)
+            .ssr(ssr.build(json, assets))
+            .encryptHistory(encryptHistory)
+            .preserveBigIntegers(preserveBigIntegers)
+            .allErrors(allErrors)
+        shared.forEach { props ->
+            builder.share { request ->
+                val call = checkNotNull(request.unwrap(ApplicationCall::class.java))
+                runBlocking { props(call) }
+            }
+        }
+        return builder.build()
+    }
+
+    private fun template(classLoader: ClassLoader): RootView {
+        val resource = checkNotNull(classLoader.getResource(rootTemplate)) {
+            "The Inertia root template $rootTemplate is not on the classpath. Create it or set rootTemplate."
+        }
+        return HtmlTemplate(resource.readText())
+    }
+
+    /** Frontend assets, loaded from the Vite dev server while it runs and from the build otherwise. */
+    @KtorDsl
+    public class ViteConfig internal constructor() {
+
+        /** Whether to add tags for Vite assets. */
+        public var enabled: Boolean = true
+
+        /** Entry module, relative to the Vite root. */
+        public var entry: String = "main.tsx"
+
+        /** File that holds the dev server's URL while it runs. */
+        public var hotFile: Path = Path.of("vite.hot")
+
+        /** Classpath resource of the build manifest. Its hash is the asset version. */
+        public var manifest: String = "static/.vite/manifest.json"
+
+        /** Base URL of the built assets, such as a CDN; the application's root path by default. */
+        public var assetUrl: String? = null
+
+        /** Whether to set up React Fast Refresh; by default, for `.jsx` and `.tsx` entries. */
+        public var reactRefresh: Boolean? = null
+
+        internal fun build(json: JsonCodec, classLoader: ClassLoader): AssetProvider =
+            if (enabled) {
+                ViteAssets(json, hotFile, entry, { classLoader.getResourceAsStream(manifest) }, assetUrl, reactRefresh)
+            } else {
+                AssetProvider.none()
+            }
+    }
+
+    /** Server-side rendering. When it fails, the error is logged and the browser renders the page. */
+    @KtorDsl
+    public class SsrConfig internal constructor() {
+
+        internal var enabled = false
+        internal var process: SsrProcess? = null
+        private var excluded: (ApplicationCall) -> Boolean = { false }
+
+        /** Render endpoint of the SSR server. The Vite dev server is used while it runs. */
+        public var url: String = "http://127.0.0.1:13714/render"
+
+        /** How long to wait for a rendered page. */
+        public var timeout: Duration = 3.seconds
+
+        /** Whether a failed render fails the request. */
+        public var throwOnError: Boolean = false
+
+        /** Leaves matching calls to the browser. */
+        public fun except(predicate: (call: ApplicationCall) -> Boolean) {
+            excluded = predicate
+        }
+
+        /** Runs the SSR server as a child process for as long as the application. */
+        public fun process(command: String = "node", entry: Path = Path.of("build/ssr/main.js")) {
+            process = SsrProcess(command, entry)
+        }
+
+        internal fun build(json: JsonCodec, assets: AssetProvider): SsrGateway =
+            if (enabled) {
+                HttpSsrGateway(json, assets, url, timeout.toJavaDuration(), throwOnError)
+                    .except { request -> excluded(checkNotNull(request.unwrap(ApplicationCall::class.java))) }
+            } else {
+                SsrGateway.disabled()
+            }
+    }
+}
