@@ -44,9 +44,51 @@ install(InertiaPlugin) {
 
 Read them with `usePage`:
 
-```tsx
-const { auth } = usePage().props
+<Tabs syncKey="client">
+<TabItem label="React">
+
+```tsx title="src/main/frontend/UserName.tsx"
+import { usePage } from '@inertiajs/react'
+
+export default function UserName() {
+    const { auth } = usePage<{ auth: { user: { name: string } | null } }>().props
+    return <span>{auth.user?.name ?? 'Guest'}</span>
+}
 ```
+
+</TabItem>
+<TabItem label="Vue">
+
+```vue title="src/main/frontend/UserName.vue"
+<script setup lang="ts">
+import { usePage } from '@inertiajs/vue3'
+
+const page = usePage<{ auth: { user: { name: string } | null } }>()
+</script>
+
+<template>
+    <span>{{ page.props.auth.user?.name ?? 'Guest' }}</span>
+</template>
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```svelte title="src/main/frontend/UserName.svelte"
+<script lang="ts">
+    import { usePage } from '@inertiajs/svelte'
+
+    const page = usePage<{ auth: { user: { name: string } | null } }>()
+</script>
+
+<span>{page.props.auth.user?.name ?? 'Guest'}</span>
+```
+
+</TabItem>
+</Tabs>
+
+In Vue and Svelte, read from `page` where you use the value, as above. A copy such as `const { auth } = page.props` does
+not change when the user navigates.
 
 A page's own prop wins when names collide. Wrap expensive values in `Inertia.lazy`, so that partial reloads that do not
 ask for them skip the work, or in `Inertia.once`, so that the client remembers them.

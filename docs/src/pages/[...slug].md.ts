@@ -12,7 +12,7 @@ export async function getStaticPaths() {
 
 export const GET: APIRoute = ({ props: { page } }) => {
     const body = page.body
-        .replace(/^import .*\n/gm, '')
+        .replace(/^\s*(import .*\n)+/, '')
         .replace(/^( *)<TabItem label="(.*?)".*>$/gm, '$1**$2**')
         .replace(/^ *<\/?(Tabs|TabItem|Steps).*>\n/gm, '')
         .replace('<Coverage />', coverage)

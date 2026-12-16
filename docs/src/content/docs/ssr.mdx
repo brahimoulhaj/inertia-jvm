@@ -33,6 +33,9 @@ install(InertiaPlugin) {
 
 Then give the Vite plugin an SSR entry, and the SSR build its own output:
 
+<Tabs syncKey="client">
+<TabItem label="React">
+
 ```ts title="vite.config.ts"
 export default defineConfig(({ isSsrBuild }) => ({
     root: 'src/main/frontend',
@@ -46,6 +49,43 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
 }))
 ```
+
+</TabItem>
+<TabItem label="Vue">
+
+```ts title="vite.config.ts"
+export default defineConfig(({ isSsrBuild }) => ({
+    root: 'src/main/frontend',
+    plugins: [vue(), inertia({ ssr: { entry: 'main.ts', host: '127.0.0.1' } }), hotFile()],
+    server: { cors: true },
+    build: {
+        manifest: !isSsrBuild,
+        outDir: isSsrBuild ? '../../../build/ssr' : '../resources/static',
+        emptyOutDir: true,
+        rollupOptions: { input: 'main.ts' },
+    },
+}))
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```ts title="vite.config.ts"
+export default defineConfig(({ isSsrBuild }) => ({
+    root: 'src/main/frontend',
+    plugins: [svelte(), inertia({ ssr: { entry: 'main.ts', host: '127.0.0.1' } }), hotFile()],
+    server: { cors: true },
+    build: {
+        manifest: !isSsrBuild,
+        outDir: isSsrBuild ? '../../../build/ssr' : '../resources/static',
+        emptyOutDir: true,
+        rollupOptions: { input: 'main.ts' },
+    },
+}))
+```
+
+</TabItem>
+</Tabs>
 
 During development, the Vite dev server renders the pages. There is no extra process to start.
 
@@ -81,7 +121,7 @@ ssr {
 </TabItem>
 </Tabs>
 
-The bundle loads packages such as `react` from `node_modules`, so ship the production dependencies next to it. If you run
+The bundle loads packages such as `react` or `vue` from `node_modules`, so ship the production dependencies next to it. If you run
 the Node server yourself, set its address with `inertia.ssr.url` instead.
 
 ## Leave pages out

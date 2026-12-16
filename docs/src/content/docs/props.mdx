@@ -56,11 +56,57 @@ rejected with an error.
 
 The page renders first, then the client loads its deferred props in a second request.
 
-```tsx
-<Deferred data="stats" fallback={<p>Loading…</p>}>
-    <Stats />
+<Tabs syncKey="client">
+<TabItem label="React">
+
+```tsx title="src/main/frontend/Pages/Dashboard.tsx"
+import { Deferred } from '@inertiajs/react'
+
+export default function Dashboard({ stats }: { stats?: { users: number } }) {
+    return (
+        <Deferred data="stats" fallback={<p>Loading…</p>}>
+            <p>{stats?.users} users</p>
+        </Deferred>
+    )
+}
+```
+
+</TabItem>
+<TabItem label="Vue">
+
+```vue title="src/main/frontend/Pages/Dashboard.vue"
+<script setup lang="ts">
+import { Deferred } from '@inertiajs/vue3'
+
+defineProps<{ stats?: { users: number } }>()
+</script>
+
+<template>
+    <Deferred data="stats">
+        <template #fallback><p>Loading…</p></template>
+        <p>{{ stats?.users }} users</p>
+    </Deferred>
+</template>
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```svelte title="src/main/frontend/Pages/Dashboard.svelte"
+<script lang="ts">
+    import { Deferred } from '@inertiajs/svelte'
+
+    let { stats }: { stats?: { users: number } } = $props()
+</script>
+
+<Deferred data="stats">
+    {#snippet fallback()}<p>Loading…</p>{/snippet}
+    <p>{stats?.users} users</p>
 </Deferred>
 ```
+
+</TabItem>
+</Tabs>
 
 Each group gets its own request, so a slow prop does not hold up the others. With `rescue`, a prop that fails is logged
 and the client shows its `rescue` slot, instead of the whole request failing.
