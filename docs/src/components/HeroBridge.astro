@@ -415,17 +415,6 @@
                 ctx!.globalAlpha = 1
             }
 
-            // Soft ember ambient glow on bridge center
-            const bc = iso(0, 0, zDeck)
-            const glowR = 54 * scale * (1 + Math.max(chevron1Boost, chevron2Boost) * 0.18)
-            const bgGrad = ctx!.createRadialGradient(bc[0], bc[1], 2 * scale, bc[0], bc[1], glowR)
-            bgGrad.addColorStop(0, pal.emberGlow)
-            bgGrad.addColorStop(1, 'rgba(249, 115, 22, 0)')
-            ctx!.fillStyle = bgGrad
-            ctx!.beginPath()
-            ctx!.ellipse(bc[0], bc[1], glowR, glowR * 0.58, 0, 0, Math.PI * 2)
-            ctx!.fill()
-
             // Twin inlaid Inertia >> chevrons right on the bridge deck
             const basePulse = reducedMotion ? 0.92 : 0.78 + 0.14 * Math.sin(elapsed * 2.2)
             drawBridgeChevron(-11, zDeck + 0.4, pal.emberFlat, Math.min(1, basePulse + chevron1Boost * 0.25))
