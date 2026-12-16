@@ -3,6 +3,8 @@
 [![CI](https://github.com/brahimoulhaj/inertia-jvm/actions/workflows/ci.yml/badge.svg)](https://github.com/brahimoulhaj/inertia-jvm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**[Documentation](https://brahimoulhaj.github.io/inertia-jvm/)**
+
 Server-side adapters for [Inertia.js](https://inertiajs.com) v3 on the JVM. Controllers return React, Vue or
 Svelte pages with their props, without a separate REST API.
 
@@ -55,14 +57,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.0'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.1'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
 </dependency>
 ```
 
@@ -331,7 +333,7 @@ Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `S
 ## Ktor
 
 ```kotlin
-implementation("com.azayr.inertia:inertia-ktor:0.2.0")
+implementation("com.azayr.inertia:inertia-ktor:0.2.1")
 ```
 
 ```kotlin
@@ -526,6 +528,13 @@ transitions, need nothing from the server and are not listed.
 cd example && npm install && npm run dev         # example frontend
 ./gradlew :example:bootRun                       # example server, on http://localhost:8080
 ./gradlew :example-ktor:run                      # the same with Ktor
+```
+
+The documentation site is in [`docs`](docs). It needs Node 22.23.4 or later:
+
+```bash
+cd docs && npm install && npm run dev            # on http://localhost:4321/inertia-jvm/
+npm run build                                    # also checks links and builds the search index
 ```
 
 ## License

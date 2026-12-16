@@ -1,0 +1,86 @@
+---
+title: Infinite scroll and live props
+description: Load lists page by page, and reload props on broadcast events.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+## Infinite scroll
+
+Return one page of the list, its number, and whether there is another:
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```java
+@GetMapping("/posts")
+InertiaResponse index(@RequestParam(defaultValue = "1") int page) {
+    return Inertia.render("Posts", Map.of(
+            "posts", Inertia.scroll(() -> ScrollPage.of(posts.page(page), page, posts.hasMore(page)))));
+}
+```
+
+With Spring Data, `InertiaPages` reads all of that from a `Page` or `Slice`:
+
+```java
+@GetMapping("/posts")
+InertiaResponse index(Pageable pageable) {
+    return Inertia.render("Posts", Map.of(
+            "posts", InertiaPages.scroll(() -> posts.findAll(pageable))));
+}
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+get("/posts") {
+    val page = call.request.queryParameters["page"]?.toIntOrNull() ?: 1
+    call.respond(
+        Inertia.render("Posts", mapOf(
+            "posts" to Inertia.scroll { ScrollPage.of(posts.page(page), page, posts.hasMore(page)) },
+        )),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+The items are in `data`. The client's component asks for the next page when the user gets near the end:
+
+```tsx
+import { InfiniteScroll } from '@inertiajs/react'
+
+export default function Posts({ posts }) {
+    return (
+        <InfiniteScroll data="posts">
+            {posts.data.map((post) => <Post key={post.id} post={post} />)}
+        </InfiniteScroll>
+    )
+}
+```
+
+For cursors or another shape, use `Inertia.scroll(value, wrapper, metadata)`, where `wrapper` is the path of the array
+and `metadata` reads the pagination state from the value.
+
+## Live props
+
+A live prop reloads when an event is broadcast on a channel:
+
+```java
+Inertia.live(orders::latest, "orders", ChannelType.PRIVATE, "OrderUpdated")
+        .throttle(Duration.ofSeconds(2))
+```
+
+The adapter tells the client which channel and events to listen to. **Broadcasting them is up to your application**,
+through a WebSocket server that speaks the Pusher protocol and that the frontend is connected to.
+
+| `ChannelType` | Channel |
+| :--- | :--- |
+| `PUBLIC` | Open to everyone |
+| `PRIVATE` | Needs authorization |
+| `PRESENCE` | Private, and members see each other |
+| `ENCRYPTED` | Private, with encrypted messages. Use 0.2.1 or later. |
+
+Give the channel's name without a `private-` or `presence-` prefix.

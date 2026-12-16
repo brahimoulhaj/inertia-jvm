@@ -1,0 +1,52 @@
+---
+import { Moon, Sun } from '@lucide/astro'
+---
+
+<theme-toggle>
+    <button type="button" aria-label="Switch between light and dark theme">
+        <Moon size={17} class="moon" aria-hidden="true" />
+        <Sun size={17} class="sun" aria-hidden="true" />
+    </button>
+</theme-toggle>
+
+<script>
+    class ThemeToggle extends HTMLElement {
+        connectedCallback() {
+            this.querySelector('button')!.addEventListener('click', () => {
+                const root = document.documentElement
+                root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light'
+                // Read by Starlight's ThemeProvider before the page is painted
+                localStorage.setItem('starlight-theme', root.dataset.theme)
+            })
+        }
+    }
+    customElements.define('theme-toggle', ThemeToggle)
+</script>
+
+<style>
+    button {
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--sl-color-gray-2);
+        cursor: pointer;
+    }
+    button:hover {
+        color: var(--sl-color-white);
+        background: var(--surface-strong);
+    }
+    .sun {
+        display: none;
+    }
+    :global([data-theme='light']) .sun {
+        display: block;
+    }
+    :global([data-theme='light']) .moon {
+        display: none;
+    }
+</style>

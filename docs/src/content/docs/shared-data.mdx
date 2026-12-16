@@ -1,0 +1,58 @@
+---
+title: Shared data
+description: Props that every page receives, such as the signed-in user.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+Every `InertiaSharedProps` bean adds props to every page.
+
+```java
+@Bean
+InertiaSharedProps sharedProps(UserService users) {
+    return request -> {
+        Principal principal = request.unwrap(HttpServletRequest.class).getUserPrincipal();
+        return Map.of(
+                "app", Map.of("name", "Acme"),
+                "auth", Map.of("user", Inertia.lazy(() ->
+                        principal == null ? null : users.summary(principal))));
+    };
+}
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+`share` may be called more than once, and may suspend.
+
+```kotlin
+install(InertiaPlugin) {
+    share { call ->
+        mapOf(
+            "app" to mapOf("name" to "Acme"),
+            "auth" to mapOf("user" to call.principal<UserPrincipal>()?.let { users.summary(it.name) }),
+        )
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Read them with `usePage`:
+
+```tsx
+const { auth } = usePage().props
+```
+
+A page's own prop wins when names collide. Wrap expensive values in `Inertia.lazy`, so that partial reloads that do not
+ask for them skip the work, or in `Inertia.once`, so that the client remembers them.
+
+The adapter always shares `errors`, with the [validation errors](/validation/) of the previous request.
+
+:::caution
+Everything you share is readable in the browser, on every page. Send a summary of the user, not the entity.
+:::

@@ -1,0 +1,9 @@
+---
+import { createMarkdownProcessor } from '@astrojs/markdown-remark'
+import { coverage } from '../coverage'
+
+const processor = await createMarkdownProcessor()
+const { code } = await processor.render(coverage)
+---
+
+<div class="coverage" set:html={code} />

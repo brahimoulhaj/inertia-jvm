@@ -1,0 +1,49 @@
+---
+title: Error pages
+description: Render errors with your own components.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+Exception handlers may return pages, with shared data included.
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```java
+@ControllerAdvice
+class ErrorPages {
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    InertiaResponse notFound() {
+        return Inertia.render("Error", Map.of("status", 404)).status(404);
+    }
+}
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+install(StatusPages) {
+    status(HttpStatusCode.NotFound) { call, status ->
+        call.respond(Inertia.render("Error", mapOf("status" to status.value)).status(status.value))
+    }
+}
+```
+
+This needs `io.ktor:ktor-server-status-pages`.
+
+</TabItem>
+</Tabs>
+
+```tsx title="src/main/frontend/Pages/Error.tsx"
+const messages = { 403: 'You may not see this page.', 404: 'There is no such page.' }
+
+export default function Error({ status }) {
+    return <h1>{messages[status] ?? 'Something went wrong.'}</h1>
+}
+```
+
+During development, the client shows a response that is not an Inertia page in a modal. That way you still see the
+server's stack trace for errors you do not handle.

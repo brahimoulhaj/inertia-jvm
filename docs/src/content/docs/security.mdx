@@ -1,0 +1,78 @@
+---
+title: Security
+description: CSRF protection, and page data in the browser's history.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+## CSRF protection
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+The Inertia client sends the `XSRF-TOKEN` cookie back as a header. Spring Security 7 supports this directly:
+
+```java
+http.csrf(csrf -> csrf.spa());
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+The adapter does not set a token cookie. Ktor's `CSRF` plugin checks where a request comes from instead:
+
+```kotlin
+install(CSRF) {
+    originMatchesHost()
+}
+```
+
+This needs `io.ktor:ktor-server-csrf`. Set `SameSite` to `lax` on your own login cookie too.
+
+</TabItem>
+</Tabs>
+
+## History encryption
+
+The browser keeps the props of visited pages in its history. After a logout on a shared computer, the back button would
+show them. Encrypt them, and clear the history on logout:
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.encrypt-history=true
+```
+
+```java
+@PostMapping("/logout")
+InertiaRedirect logout(HttpServletRequest request) throws ServletException {
+    request.logout();
+    return Inertia.redirect("/").clearHistory();
+}
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+install(InertiaPlugin) {
+    encryptHistory = true
+}
+
+post("/logout") {
+    call.sessions.clear<UserSession>()
+    call.respond(Inertia.redirect("/").clearHistory())
+}
+```
+
+</TabItem>
+</Tabs>
+
+To encrypt a single page only, use `Inertia.render(...).encryptHistory(true)`. Browsers offer the needed cryptography on
+HTTPS and `localhost` only.
+
+## Props are public
+
+Everything in the props can be read in the browser, whether the page shows it or not. Pass records or DTOs made for the
+page rather than entities.

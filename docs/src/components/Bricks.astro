@@ -1,0 +1,77 @@
+---
+/**
+ * Bricks of a running bond around the headline. Left and top are in half bricks and rows. `cut` fades the
+ * half next to the headline. Once in a while one brick lights up: an Inertia visit swaps a part, not the page.
+ */
+const bricks: { left: number; top: number; cut?: 'start' | 'end'; visit?: number }[] = [
+    { left: 0, top: 0 }, { left: 2, top: 0, visit: 2 }, { left: 4, top: 0 }, { left: 6, top: 0 },
+    { left: -1, top: 1 }, { left: 1, top: 1 }, { left: 3, top: 1, cut: 'end' }, { left: 5, top: 1, visit: 6 }, { left: 7, top: 1 },
+    { left: 0, top: 2, visit: 10 }, { left: 6, top: 2 },
+    { left: -1, top: 3 }, { left: 7, top: 3, visit: 14 },
+    { left: 0, top: 4, cut: 'end' }, { left: 6, top: 4, cut: 'start' },
+]
+---
+
+<div class="bricks" aria-hidden="true">
+    {
+        bricks.map(({ left, top, cut, visit }) => (
+            <i
+                class:list={[cut && `cut-${cut}`, visit && 'visit']}
+                style={`left:${left * 12.5}%;top:calc(${top} * var(--row));--delay:${top * 90 + Math.abs(left - 3) * 35}ms;--visit:${visit}s`}
+            />
+        ))
+    }
+</div>
+
+<style>
+    .bricks {
+        --row: 3.375rem;
+        position: absolute;
+        inset: 0 0 auto;
+        height: calc(5 * var(--row));
+        overflow: hidden;
+    }
+    i {
+        position: absolute;
+        width: calc(25% - 1px);
+        height: calc(var(--row) - 1px);
+        background: linear-gradient(90deg, var(--brick-ice), transparent 46% 54%, var(--brick-ember));
+        animation: lay 0.7s var(--delay) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+    .cut-end {
+        background: linear-gradient(90deg, var(--brick-ice), transparent 46%);
+    }
+    .cut-start {
+        background: linear-gradient(90deg, transparent 54%, var(--brick-ember));
+    }
+    .visit::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: inherit;
+        opacity: 0;
+        animation: visit 16s var(--visit) infinite;
+    }
+    @keyframes lay {
+        from {
+            opacity: 0;
+            transform: translateY(-0.75rem);
+        }
+    }
+    @keyframes visit {
+        0%, 14%, 100% {
+            opacity: 0;
+        }
+        4% {
+            opacity: 1;
+        }
+    }
+    @media (max-width: 50rem) {
+        .bricks {
+            --row: 2.25rem;
+            left: 50%;
+            width: 46rem;
+            transform: translateX(-50%);
+        }
+    }
+</style>

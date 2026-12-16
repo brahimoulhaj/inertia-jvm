@@ -1,0 +1,66 @@
+---
+import Default from '@astrojs/starlight/components/TableOfContents.astro'
+import { Copy, FileText } from '@lucide/astro'
+
+const markdown = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${Astro.locals.starlightRoute.entry.id}.md`
+---
+
+<Default />
+<copy-page data-src={markdown}>
+    <button type="button"><Copy size={14} aria-hidden="true" /><span aria-live="polite">Copy page</span></button>
+    <a href={markdown}><FileText size={14} aria-hidden="true" />View as Markdown</a>
+</copy-page>
+
+<script>
+    class CopyPage extends HTMLElement {
+        connectedCallback() {
+            const label = this.querySelector('span')!
+            this.querySelector('button')!.addEventListener('click', async () => {
+                const text = fetch(this.dataset.src!).then((response) => {
+                    if (!response.ok) throw new Error(response.statusText)
+                    return response.blob()
+                })
+                try {
+                    // Safari only allows the write when it starts during the click
+                    await navigator.clipboard.write([
+                        new ClipboardItem({ 'text/plain': text.then((b) => new Blob([b], { type: 'text/plain' })) }),
+                    ])
+                    label.textContent = 'Copied'
+                } catch {
+                    label.textContent = 'Could not copy'
+                }
+                setTimeout(() => (label.textContent = 'Copy page'), 2000)
+            })
+        }
+    }
+    customElements.define('copy-page', CopyPage)
+</script>
+
+<style>
+    copy-page {
+        display: grid;
+        justify-items: start;
+        gap: 0.625rem;
+        margin-top: 1.25rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+    }
+    copy-page button,
+    copy-page a {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--sl-color-gray-3);
+        font: inherit;
+        font-size: var(--sl-text-xs);
+        text-decoration: none;
+        cursor: pointer;
+    }
+    copy-page button:hover,
+    copy-page a:hover {
+        color: var(--sl-color-white);
+    }
+</style>

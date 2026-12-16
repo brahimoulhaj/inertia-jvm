@@ -1,0 +1,111 @@
+---
+title: Responses
+description: Render a page, redirect, or leave the Inertia application.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+There are four answers to a request:
+
+```java
+Inertia.render("Users/Show", props);        // a page
+Inertia.redirect("/users");                 // a redirect, relative to the context path
+Inertia.back();                             // to the previous page, or "/" when unknown
+Inertia.location("https://pay.example");    // out of the Inertia app, with a full page visit
+```
+
+In Spring Boot, return them from `@Controller`, `@RestController` and `@ExceptionHandler` methods. In Ktor, pass them to
+`call.respond`.
+
+## Pages
+
+The first argument is the path of the component below `Pages`, without the extension. Props are a `Map`, a record, or any
+object that becomes a JSON object.
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```java
+record UserPage(User user, Prop<List<Order>> orders) {
+}
+
+@GetMapping("/users/{id}")
+InertiaResponse show(@PathVariable long id) {
+    return Inertia.render("Users/Show",
+            new UserPage(users.get(id), Inertia.defer(() -> orders.of(id))));
+}
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+@Serializable
+class UserPage(val user: User, @Contextual val orders: Prop<List<Order>>)
+
+get("/users/{id}") {
+    val id = call.parameters.getOrFail<Long>("id")
+    call.respond(
+        Inertia.render("Users/Show", UserPage(users.get(id), Inertia.defer(suspending { orders.of(id) }))),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+A page can be refined further:
+
+```java
+Inertia.render("Users/Show", props)
+        .with("nickname", null)              // a prop that may be null, unlike in Map.of
+        .status(404)
+        .flash("message", "Hello")
+        .withViewData("title", "Users")      // for the root template
+        .encryptHistory(true)
+        .clearHistory()
+        .preserveBigIntegers(true)           // BigInt for numbers JavaScript cannot represent
+        .withoutSsr();
+```
+
+## Redirects
+
+Redirects carry data to the next page through the session:
+
+```java
+Inertia.redirect("/users")
+        .flash("message", "Saved")
+        .error("email", "Already taken")
+        .clearHistory()
+        .preserveFragment();
+```
+
+Redirects from other code, such as `"redirect:/users"`, Spring Security's login redirect or `call.respondRedirect`, are
+adapted to the protocol too.
+
+In Spring Boot, an Inertia request that ends in an empty `200`, such as from a `void` method of a `@RestController`,
+goes back to the previous page.
+
+## Flash data
+
+Flash data is shown once. Unlike a prop, it does not come back when the user returns to the page through the browser's
+history.
+
+```tsx
+import { usePage } from '@inertiajs/react'
+
+export default function Layout({ children }) {
+    const { flash } = usePage()
+    return (
+        <>
+            {flash?.message && <p role="status">{flash.message}</p>}
+            {children}
+        </>
+    )
+}
+```
+
+## Files and other responses
+
+The Inertia client expects an Inertia response to a visit. Link to downloads and other non-Inertia routes with a plain
+`<a>`, or send the browser there with `Inertia.location`.

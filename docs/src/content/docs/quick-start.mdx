@@ -1,0 +1,215 @@
+---
+title: Quick start
+description: From an existing Spring Boot or Ktor project to a first page.
+---
+
+import { Code, Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+import hotFile from '../../../../example/vite/hot-file.ts?raw'
+
+The frontend lives in the same project as the server, in `src/main/frontend`.
+
+## Server
+
+<Steps>
+
+1. Add the dependency.
+
+    <Tabs syncKey="framework">
+    <TabItem label="Spring Boot">
+
+    ```groovy title="build.gradle"
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'com.azayr.inertia:inertia-spring-boot-starter:%VERSION%'
+    ```
+
+    With Maven:
+
+    ```xml title="pom.xml"
+    <dependency>
+        <groupId>com.azayr.inertia</groupId>
+        <artifactId>inertia-spring-boot-starter</artifactId>
+        <version>%VERSION%</version>
+    </dependency>
+    ```
+
+    </TabItem>
+    <TabItem label="Ktor">
+
+    ```kotlin title="build.gradle.kts"
+    plugins {
+        kotlin("plugin.serialization") version "2.3.21"   // your Kotlin version
+    }
+
+    dependencies {
+        implementation("com.azayr.inertia:inertia-ktor:%VERSION%")
+        implementation("io.ktor:ktor-server-content-negotiation:3.6.2")
+        implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.2")
+    }
+    ```
+
+    </TabItem>
+    </Tabs>
+
+2. Create the HTML document that full page loads start from. No template engine is needed.
+
+    ```html title="src/main/resources/templates/app.html"
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{ inertiaHead }}
+        {{ vite }}
+    </head>
+    <body>
+    {{ inertia }}
+    </body>
+    </html>
+    ```
+
+3. Return a page.
+
+    <Tabs syncKey="framework">
+    <TabItem label="Spring Boot">
+
+    ```java
+    @Controller
+    class HomeController {
+
+        @GetMapping("/")
+        InertiaResponse home() {
+            return Inertia.render("Home", Map.of("name", "Ada"));
+        }
+    }
+    ```
+
+    </TabItem>
+    <TabItem label="Ktor">
+
+    ```kotlin
+    fun Application.module() {
+        install(ContentNegotiation) { json() }   // to receive forms
+        install(Sessions) { inertia() }          // carries errors and flash data across redirects
+        install(InertiaPlugin)
+
+        routing {
+            staticResources("/", "static")       // the built frontend
+
+            get("/") {
+                call.respond(Inertia.render("Home", mapOf("name" to "Ada")))
+            }
+        }
+    }
+    ```
+
+    </TabItem>
+    </Tabs>
+
+</Steps>
+
+## Frontend
+
+<Steps>
+
+1. Install the client and Vite in the root of the project.
+
+    ```bash
+    npm init -y
+    npm pkg set type=module
+    npm install @inertiajs/react react react-dom
+    npm install --save-dev @inertiajs/vite @vitejs/plugin-react vite
+    ```
+
+2. Configure Vite. The build goes where the server finds it.
+
+    ```ts title="vite.config.ts"
+    import inertia from '@inertiajs/vite'
+    import react from '@vitejs/plugin-react'
+    import { defineConfig } from 'vite'
+    import hotFile from './vite/hot-file'
+
+    export default defineConfig({
+        root: 'src/main/frontend',
+        plugins: [react(), inertia(), hotFile()],
+        server: { cors: true },
+        build: {
+            manifest: true,
+            outDir: '../resources/static',
+            emptyOutDir: true,
+            rollupOptions: { input: 'main.tsx' },
+        },
+    })
+    ```
+
+    `emptyOutDir` deletes everything in `src/main/resources/static` on each build. Keep your own static files in
+    `src/main/frontend/public`, from where Vite copies them.
+
+3. Add the plugin that tells the server where the dev server runs.
+
+    <Code code={hotFile} lang="ts" title="vite/hot-file.ts" />
+
+4. Add the entry module and the page.
+
+    ```tsx title="src/main/frontend/main.tsx"
+    import { createInertiaApp } from '@inertiajs/react'
+
+    void createInertiaApp()
+    ```
+
+    ```tsx title="src/main/frontend/Pages/Home.tsx"
+    export default function Home({ name }: { name: string }) {
+        return <h1>Hello {name}</h1>
+    }
+    ```
+
+5. Keep generated files out of Git.
+
+    ```txt title=".gitignore"
+    node_modules/
+    vite.hot
+    src/main/resources/static/
+    ```
+
+</Steps>
+
+## Run it
+
+Start Vite in one terminal:
+
+```bash
+npx vite
+```
+
+Start the server in another:
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```bash
+./gradlew bootRun
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```bash
+./gradlew run
+```
+
+</TabItem>
+</Tabs>
+
+Open the **server's** URL, [http://localhost:8080](http://localhost:8080), not Vite's. Edit `Home.tsx` and the page
+updates in place.
+
+For production, run `npx vite build` before you package the application.
+
+## Next
+
+- [Responses](/responses/): pages, redirects and flash data
+- [Props](/props/): decide when each value is computed and sent
+- [Validation](/validation/): show errors in a form
+
+The repository has complete applications for
+[Spring Boot](https://github.com/brahimoulhaj/inertia-jvm/tree/main/example) and
+[Ktor](https://github.com/brahimoulhaj/inertia-jvm/tree/main/example-ktor).

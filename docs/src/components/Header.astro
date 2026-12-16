@@ -1,0 +1,62 @@
+---
+import Search from 'virtual:starlight/components/Search'
+import SiteTitle from 'virtual:starlight/components/SiteTitle'
+import SocialIcons from 'virtual:starlight/components/SocialIcons'
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
+---
+
+<div class="header">
+    <SiteTitle />
+    <div class="search print:hidden"><Search /></div>
+    <div class="actions print:hidden"><SocialIcons /><ThemeSelect /></div>
+</div>
+
+<style>
+    .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        height: 100%;
+    }
+    .search {
+        display: flex;
+        justify-content: center;
+    }
+    .actions {
+        display: none;
+        gap: 0.5rem;
+    }
+    /* Elsewhere, the mobile menu holds them */
+    :global(:root:not([data-has-sidebar])) .actions {
+        display: flex;
+    }
+    :global(:root:not([data-has-sidebar])) .search {
+        margin-inline-start: auto;
+    }
+    .actions :global(a) {
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--sl-color-gray-2);
+    }
+    .actions :global(a:hover) {
+        color: var(--sl-color-white);
+        background: var(--surface-strong);
+    }
+    @media (min-width: 50rem) {
+        .header {
+            display: grid;
+            grid-template-columns: 1fr minmax(16rem, 21rem) 1fr;
+        }
+        .actions {
+            display: flex;
+            justify-content: flex-end;
+        }
+    }
+</style>

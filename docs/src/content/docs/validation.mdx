@@ -1,0 +1,111 @@
+---
+title: Validation
+description: Send the user back to the form, with the errors next to the fields.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+Use `@Valid` as usual. When the input of an Inertia request is invalid, the user goes back to the form with the errors,
+and the method does not run. Other clients still get a `400`.
+
+```java
+record UserForm(@NotBlank String name, @NotBlank @Email String email) {
+}
+
+@PostMapping("/users")
+InertiaRedirect store(@Valid @RequestBody UserForm form) {
+    users.create(form);
+    return Inertia.redirect("/users").flash("message", "User created");
+}
+```
+
+This needs `spring-boot-starter-validation`. Inertia sends forms as JSON, so use `@RequestBody`. Forms with files arrive
+as multipart requests and need `@ModelAttribute`.
+
+</TabItem>
+<TabItem label="Ktor">
+
+Check the form and add the errors yourself. Ktor's `RequestValidation` does not say which field is invalid.
+
+```kotlin
+@Serializable
+data class UserForm(val name: String = "", val email: String = "") {
+
+    fun errors() = buildMap {
+        if (name.isBlank()) put("name", "must not be blank")
+        if ("@" !in email) put("email", "must be a well-formed email address")
+    }
+}
+
+post("/users") {
+    val form = call.receive<UserForm>()
+    val errors = form.errors()
+    if (errors.isNotEmpty()) {
+        return@post call.respond(Inertia.back().errors(errors))
+    }
+    users.create(form)
+    call.respond(Inertia.redirect("/users").flash("message", "User created"))
+}
+```
+
+</TabItem>
+</Tabs>
+
+`useForm` picks the errors up:
+
+```tsx
+import { useForm } from '@inertiajs/react'
+
+export default function CreateUser() {
+    const form = useForm({ name: '', email: '' })
+
+    return (
+        <form onSubmit={(event) => { event.preventDefault(); form.post('/users') }}>
+            <input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+            {form.errors.name}
+            <button disabled={form.processing}>Create</button>
+        </form>
+    )
+}
+```
+
+## Your own checks
+
+```java
+if (users.exists(form.email())) {
+    return Inertia.back().error("email", "Already taken");
+}
+```
+
+In Spring Boot, they combine with a `BindingResult`:
+
+```java
+@PostMapping("/users")
+InertiaRedirect store(@Valid @RequestBody UserForm form, BindingResult result) {
+    if (users.exists(form.email())) {
+        result.rejectValue("email", "taken", "Already taken");
+    }
+    if (result.hasErrors()) {
+        return Inertia.back().errors(InertiaErrors.from(result));
+    }
+    // ...
+}
+```
+
+## Field names and messages
+
+In Spring Boot, nested fields use dots: `items[0].name` becomes `items.0.name`.
+
+Each field has its first message. To get all of them as an array, set `inertia.all-errors=true`, or `allErrors = true` in
+Ktor.
+
+With two forms on a page, give each an `errorBag` on the client. The adapter puts the errors in the right one.
+
+## Your own exception handler
+
+In Spring Boot, an `@ExceptionHandler` of yours for validation exceptions takes precedence. Spring's
+`ResponseEntityExceptionHandler`, which `spring.mvc.problemdetails.enabled` registers, is one. Users then see that
+response instead of errors in the form.

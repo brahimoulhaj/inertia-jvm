@@ -1,0 +1,110 @@
+---
+title: Props
+description: Decide when each value is computed, and when it is sent.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+A plain value is computed on every request and sent on every full visit. Wrap it to change that.
+
+| Prop | Full visit | Partial reload |
+| :--- | :--- | :--- |
+| plain value | sent | computed always, sent when asked for |
+| `Inertia.lazy` | sent | computed and sent when asked for |
+| `Inertia.optional` | left out | when asked for by name |
+| `Inertia.always` | sent | always sent |
+| `Inertia.defer` | left out, then loaded by the client | when asked for |
+| `Inertia.once` | sent, unless the client remembers it | when asked for |
+| `Inertia.merge` | sent | when asked for, and added to the current value |
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```java
+Inertia.render("Dashboard", Map.of(
+        "users",    users.findAll(),
+        "roles",    Inertia.lazy(roles::findAll),
+        "audit",    Inertia.optional(audit::latest),
+        "now",      Inertia.always(Instant::now),
+        "stats",    Inertia.defer(stats::compute),
+        "plans",    Inertia.once(plans::all),
+        "feed",     Inertia.merge(feed::page).matchOn("id")));
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+Inertia.render("Dashboard", mapOf(
+    "users" to users.all(),
+    "roles" to Inertia.lazy { roles.all() },
+    "audit" to Inertia.optional(suspending { audit.latest() }),   // calls a suspending function
+    "now" to Inertia.always { Clock.System.now() },
+    "stats" to Inertia.defer(suspending { stats.compute() }),
+    "plans" to Inertia.once { plans.all() },
+    "feed" to Inertia.merge { feed.page() }.matchOn("id"),
+))
+```
+
+</TabItem>
+</Tabs>
+
+Props must be direct properties of the page's props, or sit inside nested maps. Elsewhere, such as in a list, they are
+rejected with an error.
+
+## Deferred props
+
+The page renders first, then the client loads its deferred props in a second request.
+
+```tsx
+<Deferred data="stats" fallback={<p>Loading…</p>}>
+    <Stats />
+</Deferred>
+```
+
+Each group gets its own request, so a slow prop does not hold up the others. With `rescue`, a prop that fails is logged
+and the client shows its `rescue` slot, instead of the whole request failing.
+
+```java
+"report", Inertia.defer(reports::load, "slow").rescue()
+```
+
+:::caution[Lazy JPA associations]
+Suppliers run while the response is rendered, after the controller method has returned. Load lazy associations inside
+the supplier, or in a service with its own transaction.
+:::
+
+## Merged props
+
+On a partial reload, the new value is added to what the client already has.
+
+```java
+Inertia.merge(feed::page)                          // append
+Inertia.merge(feed::page).prepend()                // prepend
+Inertia.merge(feed::page).matchOn("id")            // update items with the same id
+Inertia.merge(chat::load).append("messages", "id") // only the array at this path
+Inertia.deepMerge(settings::load)                  // nested objects and arrays
+```
+
+For lists that load while scrolling, use [infinite scroll](/scroll-and-live/).
+
+## Once props
+
+The client remembers the value and skips it on later pages. Suited to data that rarely changes, such as a list of
+countries.
+
+```java
+Inertia.once(plans::all)
+        .expiresIn(Duration.ofHours(1))
+        .key("plans")        // when pages name the prop differently
+        .fresh(plansChanged) // send it again when true
+```
+
+## Combining
+
+Behaviours combine freely:
+
+```java
+"comments", Inertia.defer(comments::page).merge().prepend()
+"countries", Inertia.defer(countries::all).once()
+```

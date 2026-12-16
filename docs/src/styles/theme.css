@@ -1,0 +1,271 @@
+@import '@fontsource-variable/funnel-display';
+@import '@fontsource-variable/funnel-sans';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Ice and ember, after the cup and the steam of the Java logo. Ice marks navigation, ember marks action. */
+:root {
+    --font-display: 'Funnel Display Variable', sans-serif;
+    --sl-font: 'Funnel Sans Variable';
+    --sl-font-mono: 'JetBrains Mono Variable';
+
+    --ice: #9fd3ee;
+    --ember: #ffb07c;
+    --ember-text: #ffb07c;
+    --on-ember: #23110a;
+    --line: #22252d;
+    --surface: #14161b;
+    --surface-strong: #20232b;
+    --brick-ice: rgb(159 211 238 / 17%);
+    --brick-ember: rgb(255 176 124 / 20%);
+
+    --sl-color-white: #f6f8fa;
+    --sl-color-gray-1: #e4e8ed;
+    --sl-color-gray-2: #bcc3cd;
+    --sl-color-gray-3: #8e96a3;
+    --sl-color-gray-4: #565d69;
+    --sl-color-gray-5: #2b2f38;
+    --sl-color-gray-6: #14161b;
+    --sl-color-black: #0a0b0e;
+    --sl-color-accent-low: #12303f;
+    --sl-color-accent: #5fb3dc;
+    --sl-color-accent-high: #9fd3ee;
+    --sl-color-bg-nav: #0a0b0e;
+    --sl-color-bg-sidebar: #0a0b0e;
+    --sl-color-bg-inline-code: #1b1e25;
+    --sl-color-hairline: var(--line);
+    --sl-color-hairline-light: var(--line);
+    --sl-color-hairline-shade: var(--line);
+
+    --sl-sidebar-width: 17rem;
+    --sl-content-width: 46rem;
+    --sl-text-h2: 1.625rem;
+    --sl-text-h3: 1.25rem;
+    --sl-text-h4: 1.0625rem;
+    --sl-line-height: 1.7;
+}
+
+:root[data-theme='light'] {
+    --ice: #1c7fae;
+    --ember: #ff9a5c;
+    --ember-text: #a8440c;
+    --line: #dbe2e9;
+    --surface: #eef2f6;
+    --surface-strong: #dfe6ed;
+    --brick-ice: rgb(28 127 174 / 20%);
+    --brick-ember: rgb(255 140 70 / 30%);
+
+    --sl-color-white: #0f141a;
+    --sl-color-gray-1: #1f2730;
+    --sl-color-gray-2: #36414d;
+    --sl-color-gray-3: #566271;
+    --sl-color-gray-4: #8793a1;
+    --sl-color-gray-5: #c5ced8;
+    --sl-color-gray-6: #eef2f6;
+    --sl-color-gray-7: #f7f9fb;
+    --sl-color-black: #fafcfd;
+    --sl-color-accent-low: #d5ebf6;
+    --sl-color-accent: #146a94;
+    --sl-color-accent-high: #0d4a69;
+    --sl-color-bg-nav: #fafcfd;
+    --sl-color-bg-sidebar: #fafcfd;
+    --sl-color-bg-inline-code: #e8eef3;
+}
+
+@media (min-width: 50rem) {
+    :root {
+        --sl-nav-height: 4.5rem;
+    }
+}
+
+:focus-visible {
+    outline: 2px solid var(--ice);
+    outline-offset: 2px;
+}
+
+/* Search */
+site-search button[data-open-modal] {
+    cursor: pointer;
+}
+
+@media (min-width: 50rem) {
+    site-search button[data-open-modal] {
+        max-width: none;
+        height: 2.375rem;
+        padding-inline: 0.875rem 0.5rem;
+        border-color: var(--line);
+        border-radius: 99rem;
+        color: var(--sl-color-gray-3);
+    }
+    site-search button > kbd {
+        border-radius: 99rem;
+        padding-inline: 0.5rem;
+    }
+}
+
+site-search dialog {
+    background: var(--sl-color-black);
+    border-color: var(--line);
+}
+
+/* Sidebar */
+.sidebar-content a {
+    border-radius: 0.25rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+}
+
+.sidebar-content a:hover {
+    color: var(--sl-color-white);
+}
+
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+    background: var(--surface-strong);
+    color: var(--sl-color-white);
+    font-weight: 500;
+}
+
+.sidebar-content .large {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+}
+
+.sidebar-content ul ul li {
+    border-inline-start: 0;
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+}
+
+.right-sidebar-panel h2 {
+    font-size: var(--sl-text-xs) !important;
+    font-weight: 500 !important;
+}
+
+.right-sidebar-panel a[aria-current='true'] {
+    color: var(--ice);
+}
+
+/* Pages: the title and the text read as one column, without a rule between them */
+.content-panel + .content-panel {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.sl-markdown-content :is(h2, h3, h4) {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+}
+
+.sl-markdown-content h2:not(:first-child) {
+    margin-top: 2.75rem;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+    color: var(--sl-color-white);
+    text-decoration-color: var(--ice);
+    text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+    color: var(--sl-color-text-accent);
+}
+
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+    border-radius: 0.25rem;
+    font-size: 0.85em;
+}
+
+.sl-markdown-content th {
+    color: var(--sl-color-gray-3);
+    font-weight: 500;
+}
+
+.sl-markdown-content td code {
+    white-space: nowrap;
+}
+
+@media (max-width: 50rem) {
+    .sl-markdown-content table:not(:where(.not-content *)) {
+        font-size: var(--sl-text-xs);
+    }
+    .sl-markdown-content :is(th, td):not(:last-child, :where(.not-content *)) {
+        padding-inline-end: 0.75rem;
+    }
+}
+
+.pagination-links a {
+    border-radius: 0;
+    box-shadow: none;
+    border-color: var(--line);
+}
+
+starlight-tabs [role='tab'] {
+    color: var(--sl-color-gray-3);
+}
+
+starlight-tabs [role='tab'][aria-selected='true'] {
+    border-color: var(--ice);
+    color: var(--sl-color-white);
+    font-weight: 500;
+}
+
+/* Feature list */
+.coverage .contains-task-list {
+    list-style: none;
+    padding: 0;
+}
+
+.coverage .task-list-item {
+    position: relative;
+    margin: 0;
+    padding: 0.5rem 0 0.5rem 1.75rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.coverage .task-list-item input {
+    appearance: none;
+    position: absolute;
+    top: 0.95rem;
+    left: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0;
+    border: 1px solid var(--sl-color-gray-4);
+}
+
+.coverage .task-list-item input:checked {
+    border-color: var(--ice);
+    background: var(--ice);
+}
+
+.coverage .task-list-item:has(input:not(:checked)) {
+    color: var(--sl-color-gray-3);
+}
+
+/* Landing page */
+[data-has-hero] main {
+    padding: 0;
+}
+
+[data-has-hero] .content-panel {
+    padding: 0;
+}
+
+[data-has-hero] .content-panel > .sl-container {
+    max-width: none;
+}
+
+[data-has-hero] :is(.sl-markdown-content, .content-panel footer.sl-flex) {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

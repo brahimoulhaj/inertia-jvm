@@ -1,0 +1,115 @@
+---
+title: Server-side rendering
+description: Send rendered HTML on the first visit, for search engines and a faster first paint.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+Rendering happens in Node.js, because the pages are JavaScript. The server asks a Node process for the HTML of each full
+page load. Navigations after that are not rendered on the server.
+
+When rendering fails, the error is logged and the browser renders the page instead.
+
+## Turn it on
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.ssr.enabled=true
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+install(InertiaPlugin) {
+    ssr()
+}
+```
+
+</TabItem>
+</Tabs>
+
+Then give the Vite plugin an SSR entry, and the SSR build its own output:
+
+```ts title="vite.config.ts"
+export default defineConfig(({ isSsrBuild }) => ({
+    root: 'src/main/frontend',
+    plugins: [react(), inertia({ ssr: { entry: 'main.tsx', host: '127.0.0.1' } }), hotFile()],
+    server: { cors: true },
+    build: {
+        manifest: !isSsrBuild,
+        outDir: isSsrBuild ? '../../../build/ssr' : '../resources/static',
+        emptyOutDir: true,
+        rollupOptions: { input: 'main.tsx' },
+    },
+}))
+```
+
+During development, the Vite dev server renders the pages. There is no extra process to start.
+
+## Production
+
+Build both bundles:
+
+```bash
+npx vite build && npx vite build --ssr
+```
+
+The second one is a Node server. The application can run it as a child process, which spares a container a process
+supervisor. It is restarted when it exits, and stops with the application.
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.ssr.process.enabled=true
+inertia.ssr.process.command=/opt/node/bin/node
+inertia.ssr.process.entry=/opt/ssr/main.js
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+ssr {
+    process(command = "/opt/node/bin/node", entry = Path.of("/opt/ssr/main.js"))
+}
+```
+
+</TabItem>
+</Tabs>
+
+The bundle loads packages such as `react` from `node_modules`, so ship the production dependencies next to it. If you run
+the Node server yourself, set its address with `inertia.ssr.url` instead.
+
+## Leave pages out
+
+Pages behind a login rarely need it:
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.ssr.except=/admin/**
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+ssr {
+    except { call -> call.request.path().startsWith("/admin") }
+}
+```
+
+</TabItem>
+</Tabs>
+
+For a single page, use `Inertia.render(...).withoutSsr()`.
+
+## Write components that render on the server
+
+`window`, `document` and `localStorage` do not exist in Node. Use them in effects and event handlers, not while
+rendering. A component whose first render differs between server and browser causes a hydration warning.
