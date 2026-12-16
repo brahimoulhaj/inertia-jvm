@@ -113,6 +113,15 @@ site-search dialog {
     border-color: var(--line);
 }
 
+site-search dialog:has(.pagefind-ui__search-input:placeholder-shown) .dialog-frame::after {
+    content: 'Type to search guides, props, SSR, Spring Boot, Ktor, Servlet…';
+    display: block;
+    padding: 1.75rem 0.5rem 0.75rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+    text-align: center;
+}
+
 /* Sidebar */
 .sidebar-content a {
     border-radius: 0.25rem;
