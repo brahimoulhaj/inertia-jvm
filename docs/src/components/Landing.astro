@@ -72,7 +72,7 @@ const sveltePage = `<script>
 </Deferred>`
 ---
 
-<div class="landing not-content" data-bend-landing>
+<div class="landing not-content">
     <section class="hero">
         <HeroWordmark />
 
@@ -168,8 +168,6 @@ const sveltePage = `<script>
 </div>
 
 <script>
-    import { createBend, supportsHtmlInCanvas } from './canvasui/BendVanilla'
-
     document.querySelectorAll<HTMLButtonElement>('.copy-btn[data-copy]').forEach((btn) => {
         btn.addEventListener('click', async () => {
             const text = btn.dataset.copy
@@ -181,101 +179,9 @@ const sveltePage = `<script>
             }, 1500)
         })
     })
-
-    const page = document.querySelector<HTMLElement>('.page')
-    if (page && document.querySelector('[data-bend-landing]') && supportsHtmlInCanvas()) {
-        const parent = page.parentElement
-        if (parent) {
-            const shell = document.createElement('div')
-            shell.className = 'bend-shell'
-
-            const source = document.createElement('canvas')
-            source.className = 'bend-source'
-
-            const content = document.createElement('div')
-            content.className = 'bend-content'
-
-            const output = document.createElement('canvas')
-            output.className = 'bend-output'
-            output.setAttribute('aria-hidden', 'true')
-
-            parent.insertBefore(shell, page)
-            content.appendChild(page)
-            source.appendChild(content)
-            shell.appendChild(source)
-            shell.appendChild(output)
-
-            const instance = createBend(
-                { source, content, output },
-                {
-                    direction: 'in',
-                    angle: 35,
-                    zone: 140,
-                    rounding: 100,
-                    fade: 0.12,
-                    blur: 0.1,
-                    momentum: 0.18,
-                    top: true,
-                    bottom: true,
-                    tilt: 0.12,
-                    tumble: 0.15,
-                    perspective: 1100,
-                    ease: 180,
-                    smoothing: 0.12,
-                },
-            )
-
-            if (!instance) {
-                parent.insertBefore(page, shell)
-                shell.remove()
-            } else {
-                document.documentElement.classList.add('has-bend-landing')
-            }
-        }
-    }
 </script>
 
 <style>
-    :global(html.has-bend-landing),
-    :global(html.has-bend-landing body) {
-        overflow: hidden;
-        height: 100%;
-    }
-    :global(html.has-bend-landing header.header) {
-        position: relative;
-        inset-inline-start: auto;
-        top: auto;
-    }
-    :global(html.has-bend-landing .main-frame) {
-        padding-top: 0;
-    }
-    :global(.bend-shell) {
-        position: relative;
-        width: 100%;
-        height: 100dvh;
-        overflow: hidden;
-    }
-    :global(.bend-source) {
-        position: absolute;
-        inset: 0;
-        display: block;
-        width: 100%;
-        height: 100%;
-    }
-    :global(.bend-content) {
-        width: 100%;
-        height: 100%;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        background: var(--sl-color-black);
-    }
-    :global(.bend-output) {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-    }
     .landing {
         width: min(100% - 2 * var(--sl-nav-pad-x), 78rem);
         margin-inline: auto;
