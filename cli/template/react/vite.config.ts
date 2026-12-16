@@ -1,7 +1,7 @@
 import inertia from '@inertiajs/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import hotFile from './vite/hot-file'
+import hotFile from './vite/hot-file.ts'
 
 export default defineConfig({
     root: 'src/main/frontend',

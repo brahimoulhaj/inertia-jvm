@@ -93,19 +93,41 @@ The frontend lives in the same project as the server, in `src/main/frontend`.
 
 Run this in the folder that holds `build.gradle` or `pom.xml`. It needs Node.js 20.19, 22.12 or later.
 
+<Tabs syncKey="client">
+<TabItem label="React">
+
 ```bash
 npx inertia-jvm init
 ```
 
+</TabItem>
+<TabItem label="Vue">
+
+```bash
+npx inertia-jvm init --vue
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```bash
+npx inertia-jvm init --svelte
+```
+
+</TabItem>
+</Tabs>
+
 It adds what is missing and leaves existing files as they are:
 
-- `package.json`, with React, the Inertia client and Vite installed
+- `package.json`, with the client library and Vite installed
 - the root template, `src/main/resources/templates/app.html`
 - `vite.config.ts` and `tsconfig.json`
 - the entry module and a first page, in `src/main/frontend`
+- `inertia.vite.entry` in `application.properties`, for Vue and Svelte. Where there is no such file, as in Ktor, the
+  command prints [the setting to add](/frontend/#vue-and-svelte).
 - [skills for AI agents](#ai-agents), unless you pass `--no-skills`
 
-To do this yourself, or with Vue or Svelte, see [Manual setup](/manual-setup/).
+To do this yourself, see [Manual setup](/manual-setup/).
 
 ## Run it
 
@@ -134,8 +156,8 @@ Start the server in another:
 </TabItem>
 </Tabs>
 
-Open the **server's** URL, [http://localhost:8080](http://localhost:8080), not Vite's. Edit `Home.tsx` and the page
-updates in place.
+Open the **server's** URL, [http://localhost:8080](http://localhost:8080), not Vite's. Edit the `Home` page in
+`src/main/frontend/Pages` and it updates in place.
 
 For production, run `npm run build` before you package the application.
 

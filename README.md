@@ -73,10 +73,12 @@ implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.1'
 In the folder that holds `build.gradle` or `pom.xml`:
 
 ```bash
-npx inertia-jvm init
+npx inertia-jvm init             # React
+npx inertia-jvm init --vue
+npx inertia-jvm init --svelte
 ```
 
-It adds the root template, Vite, React, a first page and [skills for AI agents](cli/skills), and leaves existing files
+It adds the root template, Vite, the client library, a first page and [skills for AI agents](cli/skills), and leaves existing files
 as they are. The next two sections describe what it sets up.
 
 ### Root template

@@ -16,8 +16,8 @@ export const GET: APIRoute = ({ props: { page } }) => {
         .replace(/^( *)<TabItem label="(.*?)".*>$/gm, '$1**$2**')
         .replace(/^ *<\/?(Tabs|TabItem|Steps).*>\n/gm, '')
         .replace('<Coverage />', coverage)
-        .replace(/^( *)<Code .*lang="(.*?)" title="(.*?)" \/>$/gm, (_, indent, lang, file) =>
-            `\`\`\`${lang} title="${file}"\n${template(file)}\`\`\``.replace(/^(?=.)/gm, indent))
+        .replace(/^( *)<Code code=\{template\("(.*?)"\)\} lang="(.*?)" title="(.*?)" \/>$/gm, (_, indent, source, lang, file) =>
+            `\`\`\`${lang} title="${file}"\n${template(source)}\`\`\``.replace(/^(?=.)/gm, indent))
         .replaceAll('](/', `](${SITE}${BASE}/`)
         .replaceAll('%VERSION%', VERSION)
         .trim()

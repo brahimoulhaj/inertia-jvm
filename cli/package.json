@@ -1,8 +1,8 @@
 {
   "name": "inertia-jvm",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Sets up an Inertia.js frontend in a Spring Boot or Ktor project",
-  "keywords": ["inertia", "inertiajs", "spring-boot", "ktor", "java", "kotlin", "react", "vite"],
+  "keywords": ["inertia", "inertiajs", "spring-boot", "ktor", "java", "kotlin", "react", "vue", "svelte", "vite"],
   "homepage": "https://brahimoulhaj.github.io/inertia-jvm/",
   "repository": {
     "type": "git",

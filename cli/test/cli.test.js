@@ -26,7 +26,7 @@ function again(cwd, ...args) {
     }
 }
 
-const init = (files) => run(files, 'init', '--no-install')
+const init = (files, ...options) => run(files, 'init', '--no-install', ...options)
 
 test('sets up an empty Spring Boot project', () => {
     const project = init({ 'build.gradle': 'org.springframework.boot' })
@@ -67,6 +67,51 @@ test('keeps existing files', () => {
     const manifest = JSON.parse(project.read('package.json'))
     assert.deepEqual([manifest.name, manifest.type, manifest.scripts.dev, manifest.scripts.build], ['mine', undefined, 'mine', 'vite build'])
     assert.match(project.read('package.json'), /^\t"name"/m)
+})
+
+const PROPERTIES = 'src/main/resources/application.properties'
+
+for (const [framework, page, client] of [['vue', 'Home.vue', '@inertiajs/vue3'], ['svelte', 'Home.svelte', '@inertiajs/svelte']]) {
+    test(`sets up ${framework}`, () => {
+        const project = init({ 'build.gradle': '', [PROPERTIES]: 'server.port=1' }, `--${framework}`)
+
+        assert.equal(project.status, 0, project.output)
+        assert.ok(project.has(`src/main/frontend/Pages/${page}`))
+        assert.ok(project.has('vite/hot-file.ts') && project.has('src/main/resources/templates/app.html'))
+        assert.ok(!project.has('src/main/frontend/main.tsx'))
+        assert.ok(project.read('src/main/frontend/main.ts').includes(client))
+        assert.equal(project.read(PROPERTIES), 'server.port=1\ninertia.vite.entry=main.ts\n')
+        assert.doesNotMatch(project.output, /Name the entry module/)
+
+        const second = again(project.cwd, 'init', '--no-install')
+        assert.equal(second.status, 0, second.output)
+        assert.doesNotMatch(second.output, /created|updated/)
+        assert.match(again(project.cwd, 'init', '--react', '--no-install').output, /already uses/)
+    })
+}
+
+test('uses React by default, which needs no entry setting', () => {
+    const files = { 'build.gradle': '', [PROPERTIES]: '' }
+    for (const project of [init(files), init(files, '--react')]) {
+        assert.ok(project.has('src/main/frontend/Pages/Home.tsx'))
+        assert.equal(project.read(PROPERTIES), '')
+    }
+})
+
+test('follows the framework of an existing project', () => {
+    const project = init({ 'build.gradle': '', 'package.json': '{"dependencies":{"@inertiajs/vue3":"^3"}}' })
+    assert.ok(project.has('src/main/frontend/Pages/Home.vue'))
+})
+
+test('says where to name the entry module when it cannot', () => {
+    assert.match(init({ 'build.gradle': 'ktor' }, '--vue').output, /vite \{ entry = "main\.ts" \}/)
+    assert.match(init({ 'build.gradle': '', 'src/main/resources/application.yml': '' }, '--vue').output, /inertia\.vite\.entry=main\.ts/)
+})
+
+test('takes one framework only', () => {
+    const project = init({ 'build.gradle': '' }, '--vue', '--svelte')
+    assert.equal(project.status, 1)
+    assert.ok(!project.has('package.json'))
 })
 
 test('leaves a frontend that already has a hot file plugin alone', () => {
@@ -126,6 +171,11 @@ test('skills follow the Agent Skills format', () => {
 })
 
 test('the example uses the same hot file plugin', () => {
-    assert.equal(fs.readFileSync(path.join(root, 'template/vite/hot-file.ts'), 'utf8'),
+    assert.equal(fs.readFileSync(path.join(root, 'template/common/vite/hot-file.ts'), 'utf8'),
         fs.readFileSync(path.join(root, '../example/vite/hot-file.ts'), 'utf8'))
+})
+
+test('prints the version of the library that the docs name', () => {
+    const version = /VERSION = '(.*?)'/.exec(fs.readFileSync(path.join(root, '../docs/src/site.mjs'), 'utf8'))[1]
+    assert.ok(init({ 'build.gradle': '' }).output.includes(`inertia-spring-boot-starter:${version}'`))
 })
