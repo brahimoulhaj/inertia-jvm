@@ -1,6 +1,6 @@
 ---
 import { Code, TabItem, Tabs } from '@astrojs/starlight/components'
-import { ArrowRight, Globe, ShieldCheck } from '@lucide/astro'
+import { ArrowRight, Check, Copy } from '@lucide/astro'
 import { REPOSITORY } from '../site.mjs'
 import HeroBridge from './HeroBridge.astro'
 import HeroWordmark from './HeroWordmark.astro'
@@ -78,28 +78,18 @@ const sveltePage = `<script>
         <div class="hero-grid">
             <div class="hero-cell hero-left">
                 <div class="hero-left-top">
-                    <svg class="burst-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="10.5" y="1.5" width="3" height="5.5" rx="0.5" fill="currentColor" />
-                        <rect x="10.5" y="17" width="3" height="5.5" rx="0.5" fill="currentColor" />
-                        <rect x="1.5" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" />
-                        <rect x="17" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" />
-                        <rect x="10.5" y="1.5" width="3" height="5.5" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
-                        <rect x="10.5" y="17" width="3" height="5.5" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
-                        <rect x="1.5" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
-                        <rect x="17" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
-                    </svg>
                     <h1 id="_top">Inertia pages from your JVM controllers.</h1>
+                    <p class="tagline">
+                        Server-side adapters for Inertia.js v3. Your routes stay in Spring Boot, Ktor or Servlet, your
+                        pages are React, Vue or Svelte, and there is no API to build between them.
+                    </p>
                 </div>
 
-                <div class="hero-left-foot">
-                    <span class="orb-badge" aria-hidden="true">
-                        <Globe size={22} strokeWidth={1.6} />
-                    </span>
-                    <div class="stack-meta">
-                        <strong>Spring Boot 4 · Ktor 3 · Servlet</strong>
-                        <span>React, Vue &amp; Svelte via Inertia.js v3</span>
-                    </div>
-                </div>
+                <ul class="adapters" aria-label="Supported adapters">
+                    <li><a href={`${base}/spring-boot/`}>Spring Boot 4</a></li>
+                    <li><a href={`${base}/ktor/`}>Ktor 3</a></li>
+                    <li><a href={`${base}/servlet/`}>Jakarta Servlet</a></li>
+                </ul>
             </div>
 
             <div class="hero-cell hero-center">
@@ -108,34 +98,32 @@ const sveltePage = `<script>
 
             <div class="hero-cell hero-right">
                 <div class="hero-right-top">
-                    <p class="tagline">
-                        A dead-simple, server-driven bridge for the JVM. Keep your routes and controllers in Java or
-                        Kotlin, and render modern SPA pages with no REST API in between.
-                    </p>
+                    <span class="field-label">Scaffold frontend</span>
+                    <div class="cli-box">
+                        <code><span class="prompt" aria-hidden="true">$</span> npx inertia-jvm init</code>
+                        <button
+                            type="button"
+                            class="copy-btn"
+                            data-copy="npx inertia-jvm init"
+                            aria-label="Copy command"
+                        >
+                            <Copy size={14} strokeWidth={1.75} class="icon-copy" />
+                            <Check size={14} strokeWidth={2} class="icon-check" />
+                        </button>
+                    </div>
 
-                    <div class="diff-block" aria-label="Comparison between REST API and Inertia">
-                        <div class="diff-line diff-remove">
-                            <span class="diff-sign" aria-hidden="true">−</span>
-                            <span class="diff-key">Layer:</span>
-                            <span class="diff-val">rest-api-boilerplate</span>
-                        </div>
-                        <div class="diff-line diff-add">
-                            <span class="diff-sign" aria-hidden="true">+</span>
-                            <span class="diff-key">Layer:</span>
-                            <span class="diff-val">Inertia.render("Users")</span>
-                        </div>
+                    <span class="field-label">Maven / Gradle</span>
+                    <div class="coord-box">
+                        <code>com.azayr.inertia:inertia-spring-boot-starter</code>
                     </div>
                 </div>
 
-                <div class="hero-right-foot">
-                    <div class="start">
-                        <a class="btn-primary" href={`${base}/quick-start/`}>Read the quick start</a>
-                        <a class="btn-secondary" href={`${base}/how-it-works/`}>How it works</a>
-                    </div>
-                    <p class="hero-note">
-                        <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-                        <span>MIT licensed · Java 17+ · Zero API boilerplate.</span>
-                    </p>
+                <div class="start">
+                    <a class="btn-primary" href={`${base}/quick-start/`}>
+                        <span>Read the quick start</span>
+                        <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
+                    </a>
+                    <a class="btn-secondary" href={`${base}/how-it-works/`}>How it works</a>
                 </div>
             </div>
         </div>
@@ -181,6 +169,20 @@ const sveltePage = `<script>
     </footer>
 </div>
 
+<script>
+    document.querySelectorAll<HTMLButtonElement>('.copy-btn[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const text = btn.dataset.copy
+            if (!text) return
+            await navigator.clipboard.writeText(text)
+            btn.dataset.copied = 'true'
+            setTimeout(() => {
+                delete btn.dataset.copied
+            }, 1500)
+        })
+    })
+</script>
+
 <style>
     .landing {
         overflow: hidden;
@@ -219,162 +221,155 @@ const sveltePage = `<script>
         border-right: 1px solid var(--line);
     }
 
-    .hero-left::after,
-    .hero-right::after {
-        content: '';
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: 14px;
-        height: 14px;
-        background: linear-gradient(225deg, var(--line) 48%, transparent 50%);
-        pointer-events: none;
-    }
-
     .hero-center {
         border-right: 1px solid var(--line);
         padding: 0;
     }
 
-    .burst-mark {
-        color: var(--sl-color-white);
-        margin-bottom: 1.25rem;
-    }
-
     h1 {
-        max-width: 16ch;
-        margin: 0;
+        margin: 0 0 1rem;
         color: var(--sl-color-white);
-        font-family: var(--sl-font-mono);
-        font-size: clamp(1.2rem, 0.95rem + 0.85vw, 1.55rem);
+        font-family: var(--font-display);
+        font-size: clamp(1.5rem, 1.15rem + 1vw, 1.875rem);
         font-weight: 500;
-        letter-spacing: -0.025em;
-        line-height: 1.4;
+        letter-spacing: -0.035em;
+        line-height: 1.18;
         text-wrap: balance;
     }
 
-    .hero-left-foot {
-        display: flex;
-        align-items: center;
-        gap: 0.875rem;
-    }
-
-    .orb-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 3rem;
-        height: 3rem;
-        flex-shrink: 0;
-        border-radius: 999px;
-        color: #f6fbff;
-        background: radial-gradient(circle at 32% 28%, #7dd3fc 0%, #1c7fae 52%, #0a2a43 100%);
-        box-shadow:
-            0 6px 18px rgba(28, 127, 174, 0.34),
-            inset 0 1px 1px rgba(255, 255, 255, 0.45);
-    }
-
-    .stack-meta {
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
-        font-size: 0.8125rem;
-        line-height: 1.35;
-    }
-
-    .stack-meta strong {
-        color: var(--sl-color-white);
-        font-weight: 600;
-    }
-
-    .stack-meta span {
-        color: var(--sl-color-gray-3);
-    }
-
     .tagline {
-        margin: 0 0 1.5rem;
-        color: var(--sl-color-gray-2);
-        font-size: clamp(0.9375rem, 0.9rem + 0.18vw, 1.025rem);
-        line-height: 1.55;
+        margin: 0;
+        color: var(--sl-color-gray-3);
+        font-size: 0.9375rem;
+        line-height: 1.6;
         text-wrap: pretty;
     }
 
-    .diff-block {
+    .adapters {
         display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin: 0;
+        padding: 1rem 0 0;
+        border-top: 1px solid var(--line);
+        list-style: none;
         font-family: var(--sl-font-mono);
-        font-size: clamp(0.75rem, 0.72rem + 0.15vw, 0.85rem);
-        line-height: 1.4;
+        font-size: 0.75rem;
     }
 
-    .diff-line {
+    .adapters a {
+        color: var(--sl-color-gray-2);
+        text-decoration: none;
+    }
+
+    .adapters a:hover {
+        color: var(--sl-color-white);
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
+
+    .hero-right-top {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .field-label {
+        color: var(--sl-color-gray-3);
+        font-family: var(--sl-font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .field-label:not(:first-child) {
+        margin-top: 0.75rem;
+    }
+
+    .cli-box,
+    .coord-box {
         display: flex;
         align-items: center;
-        gap: 0.4rem;
-        flex-wrap: wrap;
-    }
-
-    .diff-sign {
-        width: 1ch;
-        color: var(--sl-color-gray-3);
-        font-weight: 600;
-    }
-
-    .diff-key {
-        color: var(--sl-color-gray-2);
-    }
-
-    .diff-val {
-        padding: 0.15rem 0.45rem;
-        border-radius: 0.2rem;
-        font-weight: 500;
-    }
-
-    .diff-remove .diff-val {
-        background: linear-gradient(90deg, #ef5a24 0%, #f48554 100%);
-        color: #fff6f2;
-        text-decoration: line-through;
-        text-decoration-thickness: 1.5px;
-    }
-
-    .diff-add .diff-val {
-        background: linear-gradient(90deg, #0d141c 0%, #174b6d 65%, #3a96c9 100%);
-        color: #eef9ff;
-        box-shadow: inset 0 0 0 1px rgba(159, 211, 238, 0.25);
-    }
-
-    .hero-right-foot {
-        display: flex;
-        flex-direction: column;
+        justify-content: space-between;
         gap: 0.75rem;
+        padding: 0.65rem 0.85rem;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        font-family: var(--sl-font-mono);
+        font-size: 0.8125rem;
+        line-height: 1.4;
+        color: var(--sl-color-white);
+        overflow-x: auto;
+    }
+
+    .coord-box {
+        font-size: 0.73rem;
+    }
+
+    .cli-box code,
+    .coord-box code {
+        background: transparent;
+        padding: 0;
+        font-size: inherit;
+        white-space: nowrap;
+    }
+
+    .prompt {
+        color: var(--ember-text);
+        margin-right: 0.35rem;
+        user-select: none;
+    }
+
+    .copy-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.25rem;
+        border: 0;
+        background: transparent;
+        color: var(--sl-color-gray-3);
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .copy-btn:hover {
+        color: var(--sl-color-white);
+    }
+
+    .copy-btn :global(.icon-check) {
+        display: none;
+        color: var(--ice);
+    }
+
+    .copy-btn[data-copied='true'] :global(.icon-copy) {
+        display: none;
+    }
+
+    .copy-btn[data-copied='true'] :global(.icon-check) {
+        display: block;
     }
 
     .start {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.65rem;
+        gap: 0.625rem;
     }
 
     .start a {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 0.65rem 1.25rem;
-        border-radius: 999px;
+        gap: 0.4rem;
+        padding: 0.6rem 1.05rem;
+        border-radius: 0.25rem;
         font-size: 0.875rem;
-        font-weight: 600;
+        font-weight: 500;
         text-decoration: none;
         transition:
-            transform 0.18s ease,
-            background-color 0.18s ease,
-            border-color 0.18s ease,
-            color 0.18s ease;
-    }
-
-    .start a:active {
-        transform: translateY(1px);
+            background-color 0.15s ease,
+            border-color 0.15s ease,
+            color 0.15s ease;
     }
 
     .btn-primary {
@@ -383,28 +378,18 @@ const sveltePage = `<script>
     }
 
     .btn-primary:hover {
-        background: var(--ember);
-        color: var(--on-ember);
+        opacity: 0.88;
     }
 
     .btn-secondary {
         border: 1px solid var(--line);
         background: transparent;
-        color: var(--sl-color-white);
+        color: var(--sl-color-gray-1);
     }
 
     .btn-secondary:hover {
-        border-color: var(--ice);
+        border-color: var(--sl-color-gray-3);
         color: var(--sl-color-white);
-    }
-
-    .hero-note {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        margin: 0;
-        color: var(--sl-color-gray-3);
-        font-size: 0.78rem;
     }
     .pair {
         padding-block: 5rem 7rem;
@@ -499,10 +484,6 @@ const sveltePage = `<script>
         .hero-center {
             border-right: 0;
             border-bottom: 1px solid var(--line);
-        }
-        .hero-left::after,
-        .hero-right::after {
-            display: none;
         }
     }
     footer {

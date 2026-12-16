@@ -647,7 +647,9 @@
             render(performance.now())
         }
 
-        const ro = new ResizeObserver(resize)
+        const ro = new ResizeObserver(() => {
+            requestAnimationFrame(resize)
+        })
         ro.observe(canvas)
 
         const io = new IntersectionObserver(
