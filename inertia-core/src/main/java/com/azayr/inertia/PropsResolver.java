@@ -8,14 +8,13 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * Decides which props a request gets, evaluates those and no others, and collects the page
- * object's prop metadata. Follows {@code PropsResolver.php} of the Laravel reference adapter.
+ * object's prop metadata.
  */
 final class PropsResolver {
 
@@ -206,7 +205,7 @@ final class PropsResolver {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("listeners", prop.listeners.stream().map(listener -> Map.of(
                 "channel", Map.of("name", listener.channel(),
-                        "type", listener.type().name().toLowerCase(Locale.ROOT)),
+                        "type", listener.type().protocolName),
                 "events", listener.events())).toList());
         if (prop.throttle != null) {
             entry.put("throttle", prop.throttle.toMillis());

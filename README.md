@@ -468,8 +468,7 @@ unless it names one.
 - [x] Merge, prepend and deep merge, with item matching
 - [x] Once props, with expiry, custom key and forced refresh
 - [x] Infinite scroll, with a helper for Spring Data pages
-- [x] Live props on public, private and presence channels; your application broadcasts the events
-- [ ] Live props on encrypted channels (the channel type sent does not match the client's)
+- [x] Live props on public, private, presence and encrypted channels; your application broadcasts the events
 - [ ] Helper to send new prop values inside a broadcast event
 
 **Shared and flash data**
