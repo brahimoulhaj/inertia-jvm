@@ -5,8 +5,9 @@ description: Send rendered HTML on the first visit, for search engines and a fas
 
 import { TabItem, Tabs } from '@astrojs/starlight/components'
 
-Rendering happens in Node.js, because the pages are JavaScript. The server asks a Node process for the HTML of each full
-page load. Navigations after that are not rendered on the server.
+Rendering happens in JavaScript — either in a Node.js process (the default) or in-process on the JVM via
+[GraalJS](#without-nodejs-graaljs). The server renders the HTML of each full page load; navigations after that stay
+client-side.
 
 When rendering fails, the error is logged and the browser renders the page instead.
 
@@ -123,6 +124,88 @@ ssr {
 
 The bundle loads packages such as `react` or `vue` from `node_modules`, so ship the production dependencies next to it. If you run
 the Node server yourself, set its address with `inertia.ssr.url` instead.
+
+## Without Node.js (GraalJS)
+
+If you want to deploy a single JAR with no Node.js runtime in your container, add the optional `inertia-ssr-graaljs`
+module. It evaluates a self-contained SSR bundle inside the JVM using a pool of GraalJS contexts sharing one compiled
+engine.
+
+```groovy
+implementation 'com.azayr.inertia:inertia-ssr-graaljs:0.3.0'
+```
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.ssr.graal.enabled=true
+inertia.ssr.graal.bundle=classpath:/ssr/ssr-bundle.js
+inertia.ssr.graal.pool-size=2
+```
+
+While the Vite dev server is running (`vite.hot` present), Spring Boot still delegates SSR to Vite automatically so HMR
+keeps working.
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+install(InertiaPlugin) {
+    ssr {
+        gateway = GraalSsrGateway.builder(json)
+            .classpathBundle("ssr/ssr-bundle.js")
+            .poolSize(2)
+            .build()
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Instead of starting a Node HTTP server, build a self-contained IIFE bundle that defines
+`globalThis.__inertiaRender(pageJson)` using React's edge renderer (`react-dom/server.edge`, which avoids Node
+built-ins):
+
+```tsx title="src/main/frontend/ssr-graal.tsx"
+import { createInertiaApp } from '@inertiajs/react'
+import { renderToString } from 'react-dom/server.edge'
+
+const pages = import.meta.glob('./Pages/**/*.tsx', { eager: true })
+
+globalThis.__inertiaRender = async (pageJson: string) => {
+    const page = JSON.parse(pageJson)
+    const result = await createInertiaApp({
+        page,
+        render: renderToString,
+        resolve: (name) => pages[`./Pages/${name}.tsx`] as never,
+        setup: ({ App, props }) => <App {...props} />,
+    })
+    return JSON.stringify({ head: result.head, body: result.body })
+}
+```
+
+```ts title="vite.graal.config.ts"
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+    root: 'src/main/frontend',
+    plugins: [react()],
+    define: { 'process.env.NODE_ENV': '"production"' },
+    ssr: { noExternal: true },
+    build: {
+        ssr: 'ssr-graal.tsx',
+        outDir: '../resources/ssr',
+        emptyOutDir: true,
+        rollupOptions: { output: { format: 'iife', entryFileNames: 'ssr-bundle.js' } },
+    },
+})
+```
+
+Build the bundle before packaging your JAR (`npx vite build --config vite.graal.config.ts`). You can also plug in any
+other runtime (such as Javet / embedded V8) by implementing `SsrGateway`.
 
 ## Leave pages out
 

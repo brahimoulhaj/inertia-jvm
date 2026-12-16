@@ -61,6 +61,8 @@ public class InertiaPluginConfig {
 
     internal fun ssrProcess(): SsrProcess? = ssr.process
 
+    internal fun ssrCloseable(): AutoCloseable? = ssr.gateway as? AutoCloseable
+
     internal fun engine(classLoader: ClassLoader): InertiaEngine {
         val assets = vite.build(json, classLoader)
         val builder = InertiaEngine.builder(json, rootView ?: template(classLoader))
@@ -132,6 +134,9 @@ public class InertiaPluginConfig {
         /** Whether a failed render fails the request. */
         public var throwOnError: Boolean = false
 
+        /** Custom SSR gateway, such as `GraalSsrGateway` from `inertia-ssr-graaljs`. */
+        public var gateway: SsrGateway? = null
+
         /** Leaves matching calls to the browser. */
         public fun except(predicate: (call: ApplicationCall) -> Boolean) {
             excluded = predicate
@@ -144,8 +149,8 @@ public class InertiaPluginConfig {
 
         internal fun build(json: JsonCodec, assets: AssetProvider): SsrGateway =
             if (enabled) {
-                HttpSsrGateway(json, assets, url, timeout.toJavaDuration(), throwOnError)
-                    .except { request -> excluded(checkNotNull(request.unwrap(ApplicationCall::class.java))) }
+                val base = gateway ?: HttpSsrGateway(json, assets, url, timeout.toJavaDuration(), throwOnError)
+                base.except { request -> excluded(checkNotNull(request.unwrap(ApplicationCall::class.java))) }
             } else {
                 SsrGateway.disabled()
             }

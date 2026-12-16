@@ -49,6 +49,9 @@ public val InertiaPlugin: ApplicationPlugin<InertiaPluginConfig> =
             process.start()
             on(MonitoringEvent(ApplicationStopping)) { process.close() }
         }
+        pluginConfig.ssrCloseable()?.let { closeable ->
+            on(MonitoringEvent(ApplicationStopping)) { closeable.close() }
+        }
 
         onCall { call ->
             call.response.headers.append(HttpHeaders.Vary, InertiaHeaders.INERTIA)

@@ -94,4 +94,25 @@ class InertiaAutoConfigurationTest {
         Thread.sleep(2_500);
         assertThat(Files.readAllLines(runs)).hasSize(count);
     }
+
+    @Test
+    void graalSsrGatewayRendersInProcessAndRespectsExcept(@TempDir Path dir) throws Exception {
+        Path bundle = Files.writeString(dir.resolve("ssr-bundle.js"), """
+                globalThis.__inertiaRender = (pageJson) => JSON.stringify({
+                    head: ['<title>Graal</title>'],
+                    body: '<div>graal-ssr</div>'
+                });
+                """);
+        web.withPropertyValues(
+                "inertia.ssr.graal.enabled=true",
+                "inertia.ssr.graal.bundle=file:" + bundle.toAbsolutePath(),
+                "inertia.ssr.graal.pool-size=1",
+                "inertia.ssr.except=/admin/**"
+        ).run(context -> {
+            SsrGateway ssr = context.getBean(SsrGateway.class);
+            assertThat(ssr.render(request("/app/users"), "{}"))
+                    .contains(new SsrMarkup("<title>Graal</title>", "<div>graal-ssr</div>"));
+            assertThat(ssr.render(request("/app/admin/users"), "{}")).isEmpty();
+        });
+    }
 }

@@ -1,0 +1,10 @@
+description = 'In-process Inertia.js v3 server-side rendering on the JVM via GraalJS'
+
+dependencies {
+    api project(':inertia-core')
+    api "org.graalvm.polyglot:polyglot:$graaljsVersion"
+    implementation "org.graalvm.polyglot:js-community:$graaljsVersion"
+    implementation "org.slf4j:slf4j-api:$slf4jVersion"
+
+    testImplementation "tools.jackson.core:jackson-databind:$jacksonVersion"
+}

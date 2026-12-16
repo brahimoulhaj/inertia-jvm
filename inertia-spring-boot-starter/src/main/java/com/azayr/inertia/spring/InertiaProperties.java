@@ -59,7 +59,8 @@ public record InertiaProperties(
             @DefaultValue("3s") Duration timeout,
             @DefaultValue List<String> except,
             @DefaultValue("false") boolean throwOnError,
-            @DefaultValue Process process) {
+            @DefaultValue Process process,
+            @DefaultValue Graal graal) {
     }
 
     /**
@@ -73,5 +74,18 @@ public record InertiaProperties(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("node") String command,
             @DefaultValue("build/ssr/main.js") Path entry) {
+    }
+
+    /**
+     * In-process SSR via GraalJS (requires {@code inertia-ssr-graaljs} on the classpath).
+     *
+     * @param enabled  whether to render pages in-process with GraalJS instead of Node
+     * @param bundle   SSR bundle to load
+     * @param poolSize number of pooled GraalJS contexts
+     */
+    public record Graal(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("classpath:/ssr/ssr-bundle.js") Resource bundle,
+            @DefaultValue("2") int poolSize) {
     }
 }

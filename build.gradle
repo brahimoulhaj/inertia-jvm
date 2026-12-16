@@ -4,7 +4,7 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.serialization' version "$kotlinVersion" apply false
 }
 
-def libraries = ['inertia-core', 'inertia-servlet', 'inertia-spring-boot-starter', 'inertia-ktor']
+def libraries = ['inertia-core', 'inertia-servlet', 'inertia-spring-boot-starter', 'inertia-ktor', 'inertia-ssr-graaljs']
 
 subprojects {
     group = rootProject.group

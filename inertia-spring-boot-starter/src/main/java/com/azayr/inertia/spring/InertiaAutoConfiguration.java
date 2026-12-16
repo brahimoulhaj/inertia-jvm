@@ -7,6 +7,8 @@ import com.azayr.inertia.jackson.JacksonCodec;
 import com.azayr.inertia.servlet.InertiaFilter;
 import com.azayr.inertia.ssr.HttpSsrGateway;
 import com.azayr.inertia.ssr.SsrGateway;
+import com.azayr.inertia.ssr.SsrMarkup;
+import com.azayr.inertia.ssr.graaljs.GraalSsrGateway;
 import com.azayr.inertia.view.HtmlTemplate;
 import com.azayr.inertia.view.RootView;
 import com.azayr.inertia.vite.AssetProvider;
@@ -24,6 +26,7 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.server.PathContainer;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.util.pattern.PathPattern;
@@ -33,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 
 /** Sets up Inertia for Spring MVC. Declare a bean of the same type to replace any part. */
 @AutoConfiguration(after = JacksonAutoConfiguration.class)
@@ -67,19 +71,29 @@ public class InertiaAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "inertia.ssr.graal", name = "enabled", havingValue = "false", matchIfMissing = true)
     SsrGateway inertiaSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties) {
         InertiaProperties.Ssr ssr = properties.ssr();
         if (!ssr.enabled()) {
             return SsrGateway.disabled();
         }
-        List<PathPattern> except = ssr.except().stream().map(PathPatternParser.defaultInstance::parse).toList();
-        return new HttpSsrGateway(json, assets, ssr.url(), ssr.timeout(), ssr.throwOnError())
-                .except(request -> {
-                    HttpServletRequest servletRequest = request.unwrap(HttpServletRequest.class);
-                    PathContainer path = PathContainer.parsePath(servletRequest.getRequestURI()
-                            .substring(servletRequest.getContextPath().length()));
-                    return except.stream().anyMatch(pattern -> pattern.matches(path));
-                });
+        return withExcept(new HttpSsrGateway(json, assets, ssr.url(), ssr.timeout(), ssr.throwOnError()), ssr.except());
+    }
+
+    static SsrGateway withExcept(SsrGateway delegate, List<String> patterns) {
+        if (patterns.isEmpty()) {
+            return delegate;
+        }
+        List<PathPattern> except = patterns.stream().map(PathPatternParser.defaultInstance::parse).toList();
+        return delegate.except(request -> {
+            HttpServletRequest servletRequest = request.unwrap(HttpServletRequest.class);
+            if (servletRequest == null) {
+                return false;
+            }
+            PathContainer path = PathContainer.parsePath(servletRequest.getRequestURI()
+                    .substring(servletRequest.getContextPath().length()));
+            return except.stream().anyMatch(pattern -> pattern.matches(path));
+        });
     }
 
     @Bean
@@ -130,5 +144,56 @@ public class InertiaAutoConfiguration {
     @ConditionalOnProperty("inertia.ssr.process.enabled")
     InertiaSsrProcess inertiaSsrProcess(InertiaProperties properties) {
         return new InertiaSsrProcess(properties.ssr().process());
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(GraalSsrGateway.class)
+    @ConditionalOnProperty(prefix = "inertia.ssr.graal", name = "enabled", havingValue = "true")
+    static class GraalSsrConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(SsrGateway.class)
+        SsrGateway inertiaGraalSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties)
+                throws IOException {
+            InertiaProperties.Ssr ssr = properties.ssr();
+            InertiaProperties.Graal graal = ssr.graal();
+            if (!graal.bundle().exists()) {
+                throw new IllegalStateException("The GraalJS SSR bundle " + graal.bundle().getDescription()
+                        + " does not exist. Build it or set inertia.ssr.graal.bundle.");
+            }
+            GraalSsrGateway graalGateway = GraalSsrGateway.builder(json)
+                    .bundleSource(graal.bundle().getContentAsString(StandardCharsets.UTF_8))
+                    .poolSize(graal.poolSize())
+                    .throwOnError(ssr.throwOnError())
+                    .build();
+            HttpSsrGateway devGateway = new HttpSsrGateway(json, assets, ssr.url(), ssr.timeout(), ssr.throwOnError());
+            SsrGateway routed = withExcept(
+                    (request, pageJson) -> assets.devServerUrl().isPresent()
+                            ? devGateway.render(request, pageJson)
+                            : graalGateway.render(request, pageJson),
+                    ssr.except());
+            return new ManagedSsrGateway(routed, graalGateway::close);
+        }
+    }
+
+    private static final class ManagedSsrGateway implements SsrGateway, AutoCloseable {
+
+        private final SsrGateway delegate;
+        private final Runnable onClose;
+
+        ManagedSsrGateway(SsrGateway delegate, Runnable onClose) {
+            this.delegate = delegate;
+            this.onClose = onClose;
+        }
+
+        @Override
+        public Optional<SsrMarkup> render(com.azayr.inertia.InertiaRequest request, String pageJson) {
+            return delegate.render(request, pageJson);
+        }
+
+        @Override
+        public void close() {
+            onClose.run();
+        }
     }
 }

@@ -27,6 +27,9 @@ Set these in `application.properties` or `application.yaml`.
 | `inertia.ssr.process.enabled` | `false` | Run the SSR server as a child process |
 | `inertia.ssr.process.command` | `node` | |
 | `inertia.ssr.process.entry` | `build/ssr/main.js` | |
+| `inertia.ssr.graal.enabled` | `false` | Render pages in-process on the JVM with `inertia-ssr-graaljs` |
+| `inertia.ssr.graal.bundle` | `classpath:/ssr/ssr-bundle.js` | Self-contained GraalJS SSR bundle |
+| `inertia.ssr.graal.pool-size` | `2` | Number of pooled GraalJS contexts |
 
 ## Ktor
 
@@ -62,3 +65,4 @@ In `ssr { }`, which also turns [server-side rendering](/ssr/) on:
 | `throwOnError` | `false` | Fail the request when rendering fails |
 | `except { call -> }` | | Calls to leave to the browser |
 | `process(command, entry)` | | Run the SSR server as a child process |
+| `gateway` | `HttpSsrGateway` | Custom `SsrGateway`, such as `GraalSsrGateway` |
