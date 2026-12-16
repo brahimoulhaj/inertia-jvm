@@ -20,7 +20,20 @@ import java.util.function.Supplier;
 public final class Prop<T> implements Cloneable {
 
     /** Visibility of a live prop's broadcast channel. */
-    public enum ChannelType { PUBLIC, PRIVATE, PRESENCE, ENCRYPTED }
+    public enum ChannelType {
+        PUBLIC("public"),
+        PRIVATE("private"),
+        PRESENCE("presence"),
+        /** A private channel whose messages are end-to-end encrypted. */
+        ENCRYPTED("encrypted-private");
+
+        /** Name of the type in the page object. */
+        final String protocolName;
+
+        ChannelType(String protocolName) {
+            this.protocolName = protocolName;
+        }
+    }
 
     record Listener(String channel, ChannelType type, List<String> events) {
     }

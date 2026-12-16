@@ -266,6 +266,19 @@ class PropsTest {
     }
 
     @Test
+    void liveChannelTypesMatchTheClient() {
+        Map<Prop.ChannelType, String> expected = Map.of(
+                Prop.ChannelType.PUBLIC, "public", Prop.ChannelType.PRIVATE, "private",
+                Prop.ChannelType.PRESENCE, "presence", Prop.ChannelType.ENCRYPTED, "encrypted-private");
+        for (Prop.ChannelType type : Prop.ChannelType.values()) {
+            Map<String, Object> page = page(Inertia.render("P", map("a", Inertia.live(() -> 1, "c", type, "E"))),
+                    inertia("GET", "/"));
+            assertThat(page).containsEntry("liveProps", map("a", map("listeners", List.of(map(
+                    "channel", map("name", "c", "type", expected.get(type)), "events", List.of("E"))))));
+        }
+    }
+
+    @Test
     void bigIntegersAreMarkedOnRequest() {
         long unsafe = 9007199254740993L;
         Map<String, Object> props = map("ids", Arrays.asList(unsafe, 9007199254740991L, null));
