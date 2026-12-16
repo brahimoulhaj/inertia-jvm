@@ -10,7 +10,8 @@ controller is the page's only data source, so page data travels as props instead
 
 ## Add or change a page
 
-1. Write the controller. `Inertia.render("Users/Index", props)` names `src/main/frontend/Pages/Users/Index.tsx`.
+1. Write the controller. `Inertia.render("Users/Index", props)` names `src/main/frontend/Pages/Users/Index`, with
+   the extension of the project's client library: `.tsx`, `.vue` or `.svelte`.
 
    Spring Boot:
 
@@ -34,8 +35,8 @@ controller is the page's only data source, so page data travels as props instead
    }
    ```
 
-2. Write the component with the same prop names and a default export. Type a deferred or optional prop as optional
-   (`stats?:`), since the first render comes without it, and wrap its use in `<Deferred data="stats" fallback={…}>`.
+2. Write the component with the same prop names, and in React a default export. Type a deferred or optional prop as optional
+   (`stats?:`), since the first render comes without it, and wrap its use in `<Deferred data="stats">` with a fallback.
 3. Link to it with `<Link href="/users">`. Plain `<a>` is for downloads and other responses that are not pages.
 4. Check the page object, not only that the code compiles. With the server running, `curl -s localhost:8080/users` has it
    in `<script data-page="app">`. Done when `component` and every prop the component reads are there, apart from the

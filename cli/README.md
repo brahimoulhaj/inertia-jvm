@@ -4,14 +4,16 @@ Sets up an [Inertia.js](https://inertiajs.com) frontend in a Spring Boot or Ktor
 [inertia-jvm](https://github.com/brahimoulhaj/inertia-jvm) library.
 
 ```bash
-npx inertia-jvm init      # in the folder that holds build.gradle or pom.xml
+npx inertia-jvm init             # React
+npx inertia-jvm init --vue
+npx inertia-jvm init --svelte
 ```
 
-It adds what is missing: `package.json`, Vite, React, the root template, a first page, and skills for AI agents in
+Run it in the folder that holds `build.gradle` or `pom.xml`. It adds what is missing: `package.json`, Vite, the client library, the root template, a first page, and skills for AI agents in
 `.agents/skills`. Existing files stay as they are.
 
 ```bash
-npx inertia-jvm skills    # only add or update the skills
+npx inertia-jvm skills           # only add or update the skills
 ```
 
 Options: `--no-install` and `--no-skills`.

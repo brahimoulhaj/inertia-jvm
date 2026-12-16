@@ -14,11 +14,15 @@
 
 ## Every release
 
-1. Set the version in `cli/package.json` and commit it.
-2. Push a tag such as `v0.1.0`. The release workflow tests, signs and uploads that version.
-3. Review the deployment on central.sonatype.com and publish it. A published version cannot be changed or deleted.
-4. Publish the `npx` command, which prints that version: `cd cli && npm login && npm publish`.
-5. Once both are public, update the version in `README.md` and in `docs/src/site.mjs`.
+1. Push a tag such as `v0.1.0`. The release workflow tests, signs and uploads that version.
+2. Review the deployment on central.sonatype.com and publish it. A published version cannot be changed or deleted.
+3. Once it is public, update the version in `README.md`, in `docs/src/site.mjs` and in `LIBRARY_VERSION` in `cli/cli.js`.
+4. Release the `npx` command, as below, so that it prints the new version.
+
+## The npx command
+
+It has its own version. Raise it in `cli/package.json`, commit, and run `npm login` and `npm publish` in `cli`. Merge
+docs that mention a new option only after that, since they go live at once.
 
 ## Listing on the Inertia website
 

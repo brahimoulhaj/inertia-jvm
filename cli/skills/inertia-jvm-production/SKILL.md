@@ -24,7 +24,7 @@ SSR needs a second bundle and Node at runtime. Read https://brahimoulhaj.github.
 `vite.config.ts`: both builds share that file, and each needs its own output folder. Then:
 
 - Build with `vite build && vite build --ssr`.
-- Ship `node_modules` with the production dependencies next to the SSR bundle, because it imports React from there.
+- Ship `node_modules` with the production dependencies next to the SSR bundle, because it imports the client library from there.
 - Let the application run Node: `inertia.ssr.process.enabled=true`, or `ssr { process(…) }` in Ktor.
 - Read `window`, `document` and `localStorage` in effects and event handlers. Node does not have them.
 

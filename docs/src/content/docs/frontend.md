@@ -63,11 +63,21 @@ To serve the assets from a CDN, set `inertia.vite.asset-url`, or `assetUrl` in K
 
 ## Vue and Svelte
 
-The server does not know which library renders the pages. Use the client package and Vite plugin of your choice, and set
-the entry module if it is not `main.tsx`:
+The server does not know which library renders the pages. `npx inertia-jvm init --vue` and `--svelte`
+[set up the frontend](/quick-start/#frontend) for either.
 
-```properties
+Their entry module is `main.ts`, while the server expects `main.tsx`. Name it in Spring Boot:
+
+```properties title="application.properties"
 inertia.vite.entry=main.ts
+```
+
+Or in Ktor:
+
+```kotlin
+install(InertiaPlugin) {
+    vite { entry = "main.ts" }
+}
 ```
 
 ## No frontend found

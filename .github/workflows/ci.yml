@@ -30,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        framework: [react, vue, svelte]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -44,7 +45,7 @@ jobs:
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app" && touch build.gradle
-          node "$GITHUB_WORKSPACE/cli/cli.js" init
+          node "$GITHUB_WORKSPACE/cli/cli.js" init --${{ matrix.framework }}
           npm run typecheck
           npm run build
 

@@ -3,15 +3,18 @@ title: Manual setup
 description: What npx inertia-jvm init does, step by step.
 ---
 
-import { Code, Steps } from '@astrojs/starlight/components'
+import { Code, Steps, TabItem, Tabs } from '@astrojs/starlight/components'
 import { template } from '../../template'
 
-Use this to fit Inertia into an existing frontend, or with Vue or Svelte. Otherwise, the command in the
+Use this to fit Inertia into an existing frontend. Otherwise, the command in the
 [quick start](/quick-start/#frontend) does all of it.
 
 <Steps>
 
 1. Install the client and Vite in the root of the project.
+
+    <Tabs syncKey="client">
+    <TabItem label="React">
 
     ```bash
     npm init -y
@@ -21,32 +24,111 @@ Use this to fit Inertia into an existing frontend, or with Vue or Svelte. Otherw
     npm install --save-dev typescript @types/node @types/react @types/react-dom
     ```
 
+    </TabItem>
+    <TabItem label="Vue">
+
+    ```bash
+    npm init -y
+    npm pkg set type=module
+    npm install @inertiajs/vue3 vue
+    npm install --save-dev @inertiajs/vite @vitejs/plugin-vue vite
+    npm install --save-dev typescript@6 vue-tsc @types/node
+    ```
+
+    </TabItem>
+    <TabItem label="Svelte">
+
+    ```bash
+    npm init -y
+    npm pkg set type=module
+    npm install @inertiajs/svelte svelte
+    npm install --save-dev @inertiajs/vite @sveltejs/vite-plugin-svelte vite
+    npm install --save-dev typescript@6 svelte-check @types/node
+    ```
+
+    </TabItem>
+    </Tabs>
+
 2. Create the HTML document that full page loads start from. No template engine is needed.
 
-    <Code code={template("src/main/resources/templates/app.html")} lang="html" title="src/main/resources/templates/app.html" />
+    <Code code={template("common/src/main/resources/templates/app.html")} lang="html" title="src/main/resources/templates/app.html" />
 
 3. Configure Vite. The build goes where the server finds it.
 
-    <Code code={template("vite.config.ts")} lang="ts" title="vite.config.ts" />
+    <Tabs syncKey="client">
+    <TabItem label="React">
+
+    <Code code={template("react/vite.config.ts")} lang="ts" title="vite.config.ts" />
+
+    </TabItem>
+    <TabItem label="Vue">
+
+    <Code code={template("vue/vite.config.ts")} lang="ts" title="vite.config.ts" />
+
+    </TabItem>
+    <TabItem label="Svelte">
+
+    <Code code={template("svelte/vite.config.ts")} lang="ts" title="vite.config.ts" />
+
+    </TabItem>
+    </Tabs>
 
     `emptyOutDir` deletes everything in `src/main/resources/static` on each build. Keep your own static files in
     `src/main/frontend/public`, from where Vite copies them.
 
 4. Add the plugin that tells the server where the dev server runs.
 
-    <Code code={template("vite/hot-file.ts")} lang="ts" title="vite/hot-file.ts" />
+    <Code code={template("common/vite/hot-file.ts")} lang="ts" title="vite/hot-file.ts" />
 
 5. Configure TypeScript.
 
-    <Code code={template("tsconfig.json")} lang="json" title="tsconfig.json" />
+    <Tabs syncKey="client">
+    <TabItem label="React">
+
+    <Code code={template("react/tsconfig.json")} lang="json" title="tsconfig.json" />
+
+    </TabItem>
+    <TabItem label="Vue">
+
+    <Code code={template("vue/tsconfig.json")} lang="json" title="tsconfig.json" />
+
+    </TabItem>
+    <TabItem label="Svelte">
+
+    <Code code={template("svelte/tsconfig.json")} lang="json" title="tsconfig.json" />
+
+    </TabItem>
+    </Tabs>
 
 6. Add the entry module and a page.
 
-    <Code code={template("src/main/frontend/main.tsx")} lang="tsx" title="src/main/frontend/main.tsx" />
+    <Tabs syncKey="client">
+    <TabItem label="React">
 
-    <Code code={template("src/main/frontend/Pages/Home.tsx")} lang="tsx" title="src/main/frontend/Pages/Home.tsx" />
+    <Code code={template("react/src/main/frontend/main.tsx")} lang="tsx" title="src/main/frontend/main.tsx" />
 
-7. Keep generated files out of Git.
+    <Code code={template("react/src/main/frontend/Pages/Home.tsx")} lang="tsx" title="src/main/frontend/Pages/Home.tsx" />
+
+    </TabItem>
+    <TabItem label="Vue">
+
+    <Code code={template("vue/src/main/frontend/main.ts")} lang="ts" title="src/main/frontend/main.ts" />
+
+    <Code code={template("vue/src/main/frontend/Pages/Home.vue")} lang="vue" title="src/main/frontend/Pages/Home.vue" />
+
+    </TabItem>
+    <TabItem label="Svelte">
+
+    <Code code={template("svelte/src/main/frontend/main.ts")} lang="ts" title="src/main/frontend/main.ts" />
+
+    <Code code={template("svelte/src/main/frontend/Pages/Home.svelte")} lang="svelte" title="src/main/frontend/Pages/Home.svelte" />
+
+    </TabItem>
+    </Tabs>
+
+7. With Vue or Svelte, [name the entry module](/frontend/#vue-and-svelte) on the server. It expects `main.tsx`.
+
+8. Keep generated files out of Git.
 
     ```txt title=".gitignore"
     node_modules/
@@ -55,8 +137,3 @@ Use this to fit Inertia into an existing frontend, or with Vue or Svelte. Otherw
     ```
 
 </Steps>
-
-## Vue and Svelte
-
-Replace `@inertiajs/react`, `react` and `@vitejs/plugin-react` with the packages for your library, and name your entry
-module in `vite.config.ts`. If it is not called `main.tsx`, [tell the server](/frontend/#vue-and-svelte) too.
