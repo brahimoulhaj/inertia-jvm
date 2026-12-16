@@ -1,0 +1,268 @@
+---
+import { Code } from '@astrojs/starlight/components'
+
+interface Props {
+    java: string
+    kotlin: string
+}
+
+const { java, kotlin } = Astro.props
+---
+
+<div class="framework-sweep" data-framework-sweep>
+    <div class="sweep-tablist" role="tablist" aria-label="Backend framework">
+        <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-sweep-tab="0"
+            data-label="Spring Boot"
+        >
+            Spring Boot
+        </button>
+        <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            tabindex="-1"
+            data-sweep-tab="1"
+            data-label="Ktor"
+        >
+            Ktor
+        </button>
+    </div>
+
+    <div class="sweep-stage">
+        <div class="sweep-slot is-active" data-sweep-slot="0" role="tabpanel">
+            <canvas class="sweep-source" data-sweep-source="0" aria-hidden="true">
+                <div class="sweep-content" data-sweep-content="0">
+                    <Code code={java} lang="java" title="src/main/java/com/example/UserController.java" />
+                </div>
+            </canvas>
+        </div>
+        <div class="sweep-slot" data-sweep-slot="1" role="tabpanel" aria-hidden="true">
+            <canvas class="sweep-source" data-sweep-source="1" aria-hidden="true">
+                <div class="sweep-content" data-sweep-content="1">
+                    <Code code={kotlin} lang="kotlin" title="src/main/kotlin/com/example/Routes.kt" />
+                </div>
+            </canvas>
+        </div>
+        <canvas class="sweep-output" data-sweep-output aria-hidden="true"></canvas>
+    </div>
+</div>
+
+<script>
+    import { createAsciiSweep, supportsHtmlInCanvas } from './canvasui/AsciiSweepVanilla'
+
+    const SYNC_KEY = 'starlight-synced-tabs__framework'
+
+    document.querySelectorAll<HTMLElement>('[data-framework-sweep]').forEach((root) => {
+        const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sweep-tab]'))
+        const slotEls = [
+            root.querySelector<HTMLElement>('[data-sweep-slot="0"]')!,
+            root.querySelector<HTMLElement>('[data-sweep-slot="1"]')!,
+        ] as const
+        const sources = [
+            root.querySelector<HTMLCanvasElement>('[data-sweep-source="0"]')!,
+            root.querySelector<HTMLCanvasElement>('[data-sweep-source="1"]')!,
+        ] as const
+        const contents = [
+            root.querySelector<HTMLElement>('[data-sweep-content="0"]')!,
+            root.querySelector<HTMLElement>('[data-sweep-content="1"]')!,
+        ] as const
+        const output = root.querySelector<HTMLCanvasElement>('[data-sweep-output]')!
+
+        const htmlInCanvas = supportsHtmlInCanvas()
+        if (!htmlInCanvas) {
+            // Unwrap content out of <canvas> for browsers without html-in-canvas
+            slotEls.forEach((slotEl, i) => {
+                slotEl.appendChild(contents[i])
+                sources[i].style.display = 'none'
+            })
+        }
+
+        const getSweepColor = () =>
+            document.documentElement.getAttribute('data-theme') === 'light' ? '#ea580c' : '#ff9a5c'
+
+        let active: 0 | 1 = 0
+        const sweepInstance = createAsciiSweep(
+            {
+                slots: [
+                    { source: sources[0], content: contents[0] },
+                    { source: sources[1], content: contents[1] },
+                ],
+                output,
+            },
+            {
+                angle: 0,
+                duration: 0.5,
+                band: 0.28,
+                softness: 0.35,
+                turbulence: 0.45,
+                trail: 0.4,
+                scale: 2,
+                spacing: 1,
+                charset: 'ascii',
+                color: getSweepColor(),
+                tint: 0.85,
+                glow: 0.55,
+                displace: 4,
+                blend: 'auto',
+                background: 'auto',
+            },
+        )
+
+        const themeObserver = new MutationObserver(() => {
+            sweepInstance?.setOptions({ color: getSweepColor() })
+            sweepInstance?.capture()
+        })
+        themeObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['data-theme'],
+        })
+
+        function select(index: 0 | 1, animate = true) {
+            if (index === active && animate) return
+            const prev = active
+            active = index
+
+            tabs.forEach((tab, i) => {
+                const selected = i === index
+                tab.setAttribute('aria-selected', String(selected))
+                tab.tabIndex = selected ? 0 : -1
+            })
+
+            slotEls.forEach((slot, i) => {
+                const isFront = i === index
+                slot.classList.toggle('is-active', isFront)
+                if (isFront) slot.removeAttribute('aria-hidden')
+                else slot.setAttribute('aria-hidden', 'true')
+            })
+
+            try {
+                const label = tabs[index]?.dataset.label
+                if (label) localStorage.setItem(SYNC_KEY, label)
+            } catch {
+                // ignore storage errors
+            }
+
+            if (sweepInstance) {
+                if (animate) {
+                    sweepInstance.sweep(index, { angle: index > prev ? 0 : 180 })
+                } else {
+                    sweepInstance.setOptions({ duration: 0 })
+                    sweepInstance.sweep(index)
+                    sweepInstance.setOptions({ duration: 0.5 })
+                }
+            }
+        }
+
+        // Restore synced framework choice if previously selected in docs
+        try {
+            const saved = localStorage.getItem(SYNC_KEY)
+            if (saved === 'Ktor') select(1, false)
+        } catch {
+            // ignore
+        }
+
+        tabs.forEach((tab, i) => {
+            tab.addEventListener('click', () => select(i as 0 | 1, true))
+            tab.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    const next = (i === 0 ? 1 : 0) as 0 | 1
+                    select(next, true)
+                    tabs[next]?.focus()
+                }
+            })
+        })
+    })
+</script>
+
+<style>
+    .framework-sweep {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .sweep-tablist {
+        display: flex;
+        gap: 0.25rem;
+        border-bottom: 2px solid var(--sl-color-gray-5);
+        margin-bottom: 1rem;
+    }
+
+    .sweep-tablist button {
+        position: relative;
+        padding: 0.275rem 1.25rem;
+        margin-bottom: -2px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--sl-color-gray-3);
+        font-family: inherit;
+        font-size: var(--sl-text-sm);
+        font-weight: 400;
+        line-height: var(--sl-line-height-headings);
+        cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .sweep-tablist button:hover {
+        color: var(--sl-color-white);
+    }
+
+    .sweep-tablist button[aria-selected='true'] {
+        border-bottom-color: var(--ice);
+        color: var(--sl-color-white);
+        font-weight: 500;
+    }
+
+    .sweep-stage {
+        position: relative;
+        display: grid;
+        overflow: hidden;
+    }
+
+    .sweep-slot {
+        grid-area: 1 / 1;
+        min-width: 0;
+        position: relative;
+        z-index: 0;
+    }
+
+    .sweep-slot.is-active {
+        z-index: 1;
+    }
+
+    .sweep-slot:not(.is-active) {
+        pointer-events: none;
+    }
+
+    .sweep-source {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+    .sweep-content {
+        width: 100%;
+        height: 100%;
+        background: var(--surface);
+    }
+
+    .sweep-content :global(.expressive-code),
+    .sweep-content :global(.expressive-code pre) {
+        height: 100%;
+        margin: 0;
+    }
+
+    .sweep-output {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 2;
+    }
+</style>
