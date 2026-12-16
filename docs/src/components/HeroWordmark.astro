@@ -1,0 +1,313 @@
+---
+/**
+ * CodeVault-inspired full-width pixel-matrix display wordmark ("InertiaJVM")
+ * with optical edge depth-of-field blur and two-tone ink + ice gradient.
+ */
+
+type Glyph = {
+    rows: string[]
+    accent?: boolean
+}
+
+const GLYPHS: Glyph[] = [
+    // I (3x7)
+    {
+        rows: [
+            '###',
+            '.#.',
+            '.#.',
+            '.#.',
+            '.#.',
+            '.#.',
+            '###',
+        ],
+    },
+    // n (5x7)
+    {
+        rows: [
+            '.....',
+            '.....',
+            '#.###',
+            '##..#',
+            '#...#',
+            '#...#',
+            '#...#',
+        ],
+    },
+    // e (5x7)
+    {
+        rows: [
+            '.....',
+            '.....',
+            '.###.',
+            '#...#',
+            '#####',
+            '#....',
+            '.####',
+        ],
+    },
+    // r (4x7)
+    {
+        rows: [
+            '....',
+            '....',
+            '#.##',
+            '##..',
+            '#...',
+            '#...',
+            '#...',
+        ],
+    },
+    // t (4x7)
+    {
+        rows: [
+            '.#..',
+            '.#..',
+            '####',
+            '.#..',
+            '.#..',
+            '.#.#',
+            '..#.',
+        ],
+    },
+    // i (2x7)
+    {
+        rows: [
+            '#.',
+            '..',
+            '#.',
+            '#.',
+            '#.',
+            '#.',
+            '##',
+        ],
+    },
+    // a (5x7)
+    {
+        rows: [
+            '.....',
+            '.....',
+            '.###.',
+            '....#',
+            '.####',
+            '#...#',
+            '.####',
+        ],
+    },
+    // J (5x7, accent)
+    {
+        accent: true,
+        rows: [
+            '..###',
+            '...#.',
+            '...#.',
+            '...#.',
+            '#..#.',
+            '#..#.',
+            '.##..',
+        ],
+    },
+    // V (5x7, accent)
+    {
+        accent: true,
+        rows: [
+            '#...#',
+            '#...#',
+            '#...#',
+            '#...#',
+            '.#.#.',
+            '.#.#.',
+            '..#..',
+        ],
+    },
+    // M (5x7, accent)
+    {
+        accent: true,
+        rows: [
+            '#...#',
+            '##.##',
+            '#.#.#',
+            '#...#',
+            '#...#',
+            '#...#',
+            '#...#',
+        ],
+    },
+]
+
+const CELL = 16
+const GAP = 3
+const STEP = CELL + GAP
+const LETTER_GAP = 1
+const PAD_X = 28
+const PAD_Y = 20
+
+interface Pixel {
+    x: number
+    y: number
+    row: number
+    accent: boolean
+}
+
+const pixels: Pixel[] = []
+let colCursor = 0
+
+GLYPHS.forEach((glyph, gIndex) => {
+    const width = glyph.rows[0]!.length
+    glyph.rows.forEach((rowStr, r) => {
+        for (let c = 0; c < rowStr.length; c++) {
+            if (rowStr[c] === '#') {
+                pixels.push({
+                    x: PAD_X + (colCursor + c) * STEP,
+                    y: PAD_Y + r * STEP,
+                    row: r,
+                    accent: Boolean(glyph.accent),
+                })
+            }
+        }
+    })
+    colCursor += width + (gIndex === 6 ? 1.35 : LETTER_GAP)
+})
+
+const totalCols = colCursor - LETTER_GAP
+const viewW = Math.ceil(PAD_X * 2 + totalCols * STEP - GAP)
+const viewH = Math.ceil(PAD_Y * 2 + 7 * STEP - GAP)
+---
+
+<div class="wordmark-stage" aria-hidden="true">
+    <!-- Blurred optical edge layer -->
+    <svg
+        class="wordmark wordmark-blur"
+        viewBox={`0 0 ${viewW} ${viewH}`}
+        preserveAspectRatio="xMidYMid meet"
+    >
+        <defs>
+            <linearGradient id="wm-accent-blur" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--wm-accent-top)" />
+                <stop offset="55%" stop-color="var(--wm-accent-mid)" />
+                <stop offset="100%" stop-color="var(--wm-accent-bot)" />
+            </linearGradient>
+        </defs>
+        {
+            pixels.map((p) => (
+                <rect
+                    x={p.x}
+                    y={p.y}
+                    width={CELL}
+                    height={CELL}
+                    rx="1.5"
+                    fill={p.accent ? 'url(#wm-accent-blur)' : 'var(--wm-ink)'}
+                    opacity={p.accent ? (1 - p.row * 0.055).toFixed(2) : '1'}
+                />
+            ))
+        }
+    </svg>
+
+    <!-- Razor-sharp center focus layer -->
+    <svg
+        class="wordmark wordmark-sharp"
+        viewBox={`0 0 ${viewW} ${viewH}`}
+        preserveAspectRatio="xMidYMid meet"
+    >
+        <defs>
+            <linearGradient id="wm-accent-sharp" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--wm-accent-top)" />
+                <stop offset="55%" stop-color="var(--wm-accent-mid)" />
+                <stop offset="100%" stop-color="var(--wm-accent-bot)" />
+            </linearGradient>
+        </defs>
+        {
+            pixels.map((p) => (
+                <rect
+                    x={p.x}
+                    y={p.y}
+                    width={CELL}
+                    height={CELL}
+                    rx="1.5"
+                    fill={p.accent ? 'url(#wm-accent-sharp)' : 'var(--wm-ink)'}
+                    opacity={p.accent ? (1 - p.row * 0.055).toFixed(2) : '1'}
+                />
+            ))
+        }
+    </svg>
+</div>
+
+<style>
+    .wordmark-stage {
+        --wm-ink: var(--sl-color-white);
+        --wm-accent-top: #5fb3dc;
+        --wm-accent-mid: #9fd3ee;
+        --wm-accent-bot: #d4effc;
+
+        position: relative;
+        width: 100%;
+        padding-block: clamp(1.5rem, 3vw, 2.75rem);
+        overflow: hidden;
+        user-select: none;
+    }
+
+    :global(:root[data-theme='light']) .wordmark-stage {
+        --wm-ink: #0f141a;
+        --wm-accent-top: #0b4f75;
+        --wm-accent-mid: #1c7fae;
+        --wm-accent-bot: #6dc0e6;
+    }
+
+    .wordmark {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+
+    .wordmark-blur {
+        filter: blur(7px);
+        opacity: 0.72;
+        transform: scale(1.004);
+    }
+
+    .wordmark-sharp {
+        position: absolute;
+        inset-block: clamp(1.5rem, 3vw, 2.75rem);
+        inset-inline: 0;
+        mask-image: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(0, 0, 0, 0.35) 10%,
+            #000 22%,
+            #000 78%,
+            rgba(0, 0, 0, 0.35) 90%,
+            transparent 100%
+        );
+        -webkit-mask-image: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(0, 0, 0, 0.35) 10%,
+            #000 22%,
+            #000 78%,
+            rgba(0, 0, 0, 0.35) 90%,
+            transparent 100%
+        );
+    }
+
+    @media (max-width: 48rem) {
+        .wordmark-blur {
+            filter: blur(3.5px);
+        }
+        .wordmark-sharp {
+            mask-image: linear-gradient(
+                90deg,
+                transparent 0%,
+                #000 14%,
+                #000 86%,
+                transparent 100%
+            );
+            -webkit-mask-image: linear-gradient(
+                90deg,
+                transparent 0%,
+                #000 14%,
+                #000 86%,
+                transparent 100%
+            );
+        }
+    }
+</style>

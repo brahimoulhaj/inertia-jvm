@@ -1,8 +1,9 @@
 ---
 import { Code, TabItem, Tabs } from '@astrojs/starlight/components'
-import { ArrowRight } from '@lucide/astro'
+import { ArrowRight, Globe, ShieldCheck } from '@lucide/astro'
 import { REPOSITORY } from '../site.mjs'
-import Throw from './Throw.astro'
+import HeroBridge from './HeroBridge.astro'
+import HeroWordmark from './HeroWordmark.astro'
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -32,7 +33,7 @@ const kotlin = `get("/users") {
     )))
 }`
 
-const page = `export default function Users({ users, stats }) {
+const reactPage = `export default function Users({ users, stats }) {
     return (
         <>
             {users.map((user) => (
@@ -44,19 +45,99 @@ const page = `export default function Users({ users, stats }) {
         </>
     )
 }`
+
+const vuePage = `<script setup>
+defineProps(['users', 'stats'])
+</script>
+
+<template>
+    <p v-for="user in users" :key="user.id">{{ user.name }}</p>
+    <Deferred data="stats">
+        <template #fallback>Counting…</template>
+        <p>{{ stats?.active }} active</p>
+    </Deferred>
+</template>`
+
+const sveltePage = `<script>
+    let { users, stats } = $props()
+</script>
+
+{#each users as user (user.id)}
+    <p>{user.name}</p>
+{/each}
+<Deferred data="stats">
+    {#snippet fallback()}Counting…{/snippet}
+    <p>{stats?.active} active</p>
+</Deferred>`
 ---
 
 <div class="landing not-content">
     <section class="hero">
-        <Throw />
-        <h1 id="_top">Inertia pages from your JVM controllers</h1>
-        <p class="tagline">
-            Server-side adapters for Inertia.js v3. Your routes stay in Spring Boot or Ktor, your pages are React,
-            Vue or Svelte, and there is no API to build between them.
-        </p>
-        <div class="start">
-            <a href={`${base}/quick-start/`}>Read the quick start</a>
-            <a href={`${base}/how-it-works/`}>How it works</a>
+        <HeroWordmark />
+
+        <div class="hero-grid">
+            <div class="hero-cell hero-left">
+                <div class="hero-left-top">
+                    <svg class="burst-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="10.5" y="1.5" width="3" height="5.5" rx="0.5" fill="currentColor" />
+                        <rect x="10.5" y="17" width="3" height="5.5" rx="0.5" fill="currentColor" />
+                        <rect x="1.5" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" />
+                        <rect x="17" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" />
+                        <rect x="10.5" y="1.5" width="3" height="5.5" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
+                        <rect x="10.5" y="17" width="3" height="5.5" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
+                        <rect x="1.5" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
+                        <rect x="17" y="10.5" width="5.5" height="3" rx="0.5" fill="currentColor" transform="rotate(45 12 12)" />
+                    </svg>
+                    <h1 id="_top">Inertia pages from your JVM controllers.</h1>
+                </div>
+
+                <div class="hero-left-foot">
+                    <span class="orb-badge" aria-hidden="true">
+                        <Globe size={22} strokeWidth={1.6} />
+                    </span>
+                    <div class="stack-meta">
+                        <strong>Spring Boot 4 · Ktor 3 · Servlet</strong>
+                        <span>React, Vue &amp; Svelte via Inertia.js v3</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hero-cell hero-center">
+                <HeroBridge />
+            </div>
+
+            <div class="hero-cell hero-right">
+                <div class="hero-right-top">
+                    <p class="tagline">
+                        A dead-simple, server-driven bridge for the JVM. Keep your routes and controllers in Java or
+                        Kotlin, and render modern SPA pages with no REST API in between.
+                    </p>
+
+                    <div class="diff-block" aria-label="Comparison between REST API and Inertia">
+                        <div class="diff-line diff-remove">
+                            <span class="diff-sign" aria-hidden="true">−</span>
+                            <span class="diff-key">Layer:</span>
+                            <span class="diff-val">rest-api-boilerplate</span>
+                        </div>
+                        <div class="diff-line diff-add">
+                            <span class="diff-sign" aria-hidden="true">+</span>
+                            <span class="diff-key">Layer:</span>
+                            <span class="diff-val">Inertia.render("Users")</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hero-right-foot">
+                    <div class="start">
+                        <a class="btn-primary" href={`${base}/quick-start/`}>Read the quick start</a>
+                        <a class="btn-secondary" href={`${base}/how-it-works/`}>How it works</a>
+                    </div>
+                    <p class="hero-note">
+                        <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span>MIT licensed · Java 17+ · Zero API boilerplate.</span>
+                    </p>
+                </div>
+            </div>
         </div>
     </section>
 
@@ -67,8 +148,10 @@ const page = `export default function Users({ users, stats }) {
                 <TabItem label="Spring Boot"><Code code={java} lang="java" frame="none" /></TabItem>
                 <TabItem label="Ktor"><Code code={kotlin} lang="kotlin" frame="none" /></TabItem>
             </Tabs>
-            <Tabs>
-                <TabItem label="Users.tsx"><Code code={page} lang="tsx" frame="none" /></TabItem>
+            <Tabs syncKey="client">
+                <TabItem label="Users.tsx"><Code code={reactPage} lang="tsx" frame="none" /></TabItem>
+                <TabItem label="Users.vue"><Code code={vuePage} lang="vue" frame="none" /></TabItem>
+                <TabItem label="Users.svelte"><Code code={sveltePage} lang="svelte" frame="none" /></TabItem>
             </Tabs>
         </div>
     </section>
@@ -108,61 +191,220 @@ const page = `export default function Users({ users, stats }) {
     }
     .hero {
         position: relative;
+        padding-block: 1rem 2rem;
+    }
+
+    .hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.15fr);
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .hero-cell {
+        position: relative;
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        align-items: flex-start;
-        min-height: min(46rem, calc(100svh - var(--sl-nav-height)));
-        padding-block: 4rem;
+        justify-content: space-between;
+        min-height: 24.5rem;
     }
-    .hero > :global(.throw) {
-        top: 50%;
-        right: -6.5rem;
-        width: min(56rem, 62vw);
-        transform: translateY(-46%);
+
+    .hero-left,
+    .hero-right {
+        padding: clamp(1.5rem, 2.5vw, 2.25rem);
+        gap: 2.25rem;
     }
-    .hero > :not(:global(.throw)) {
-        position: relative;
+
+    .hero-left {
+        border-right: 1px solid var(--line);
     }
-    h1 {
-        max-width: 8.5em;
+
+    .hero-left::after,
+    .hero-right::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 14px;
+        height: 14px;
+        background: linear-gradient(225deg, var(--line) 48%, transparent 50%);
+        pointer-events: none;
+    }
+
+    .hero-center {
+        border-right: 1px solid var(--line);
+        padding: 0;
+    }
+
+    .burst-mark {
         color: var(--sl-color-white);
-        font-family: var(--font-display);
-        font-size: clamp(2.75rem, 1.4rem + 5vw, 5.5rem);
-        font-weight: 600;
-        letter-spacing: -0.04em;
-        line-height: 1;
+        margin-bottom: 1.25rem;
     }
+
+    h1 {
+        max-width: 16ch;
+        margin: 0;
+        color: var(--sl-color-white);
+        font-family: var(--sl-font-mono);
+        font-size: clamp(1.2rem, 0.95rem + 0.85vw, 1.55rem);
+        font-weight: 500;
+        letter-spacing: -0.025em;
+        line-height: 1.4;
+        text-wrap: balance;
+    }
+
+    .hero-left-foot {
+        display: flex;
+        align-items: center;
+        gap: 0.875rem;
+    }
+
+    .orb-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 3rem;
+        height: 3rem;
+        flex-shrink: 0;
+        border-radius: 999px;
+        color: #f6fbff;
+        background: radial-gradient(circle at 32% 28%, #7dd3fc 0%, #1c7fae 52%, #0a2a43 100%);
+        box-shadow:
+            0 6px 18px rgba(28, 127, 174, 0.34),
+            inset 0 1px 1px rgba(255, 255, 255, 0.45);
+    }
+
+    .stack-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        font-size: 0.8125rem;
+        line-height: 1.35;
+    }
+
+    .stack-meta strong {
+        color: var(--sl-color-white);
+        font-weight: 600;
+    }
+
+    .stack-meta span {
+        color: var(--sl-color-gray-3);
+    }
+
     .tagline {
-        max-width: 31rem;
-        margin: 1.75rem 0 2.25rem;
+        margin: 0 0 1.5rem;
         color: var(--sl-color-gray-2);
-        font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+        font-size: clamp(0.9375rem, 0.9rem + 0.18vw, 1.025rem);
         line-height: 1.55;
         text-wrap: pretty;
     }
+
+    .diff-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        font-family: var(--sl-font-mono);
+        font-size: clamp(0.75rem, 0.72rem + 0.15vw, 0.85rem);
+        line-height: 1.4;
+    }
+
+    .diff-line {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+
+    .diff-sign {
+        width: 1ch;
+        color: var(--sl-color-gray-3);
+        font-weight: 600;
+    }
+
+    .diff-key {
+        color: var(--sl-color-gray-2);
+    }
+
+    .diff-val {
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.2rem;
+        font-weight: 500;
+    }
+
+    .diff-remove .diff-val {
+        background: linear-gradient(90deg, #ef5a24 0%, #f48554 100%);
+        color: #fff6f2;
+        text-decoration: line-through;
+        text-decoration-thickness: 1.5px;
+    }
+
+    .diff-add .diff-val {
+        background: linear-gradient(90deg, #0d141c 0%, #174b6d 65%, #3a96c9 100%);
+        color: #eef9ff;
+        box-shadow: inset 0 0 0 1px rgba(159, 211, 238, 0.25);
+    }
+
+    .hero-right-foot {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
     .start {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 1rem 1.75rem;
-        font-weight: 500;
+        gap: 0.65rem;
     }
+
     .start a {
-        color: var(--sl-color-white);
-        text-decoration-color: var(--ice);
-        text-underline-offset: 0.3em;
-    }
-    .start a:first-child {
-        padding: 0.75rem 1.25rem;
-        border-radius: 0.375rem;
-        background: var(--ember);
-        color: var(--on-ember);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.65rem 1.25rem;
+        border-radius: 999px;
+        font-size: 0.875rem;
         font-weight: 600;
         text-decoration: none;
+        transition:
+            transform 0.18s ease,
+            background-color 0.18s ease,
+            border-color 0.18s ease,
+            color 0.18s ease;
     }
-    .start a:first-child:hover {
-        background: color-mix(in oklab, var(--ember), white 25%);
+
+    .start a:active {
+        transform: translateY(1px);
+    }
+
+    .btn-primary {
+        background: var(--sl-color-white);
+        color: var(--sl-color-black);
+    }
+
+    .btn-primary:hover {
+        background: var(--ember);
+        color: var(--on-ember);
+    }
+
+    .btn-secondary {
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--sl-color-white);
+    }
+
+    .btn-secondary:hover {
+        border-color: var(--ice);
+        color: var(--sl-color-white);
+    }
+
+    .hero-note {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0;
+        color: var(--sl-color-gray-3);
+        font-size: 0.78rem;
     }
     .pair {
         padding-block: 5rem 7rem;
@@ -247,18 +489,20 @@ const page = `export default function Users({ users, stats }) {
         }
     }
     @media (max-width: 60rem) {
-        .hero {
-            justify-content: flex-start;
-            min-height: 0;
-            padding-block: 19rem 4rem;
+        .hero-grid {
+            grid-template-columns: 1fr;
         }
-        .hero > :global(.throw) {
-            top: 1.5rem;
-            right: -5rem;
-            width: 34rem;
-            transform: none;
-            /* Gone before the headline starts */
-            mask-image: linear-gradient(#000 45%, transparent 58%);
+        .hero-cell {
+            min-height: 0;
+        }
+        .hero-left,
+        .hero-center {
+            border-right: 0;
+            border-bottom: 1px solid var(--line);
+        }
+        .hero-left::after,
+        .hero-right::after {
+            display: none;
         }
     }
     footer {

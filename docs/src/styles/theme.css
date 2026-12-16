@@ -1,12 +1,13 @@
-@import '@fontsource-variable/funnel-display';
-@import '@fontsource-variable/funnel-sans';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
 
 /* Ice and ember, like the blue and orange of Java. Ice marks navigation, ember marks action. */
 :root {
-    --font-display: 'Funnel Display Variable', sans-serif;
-    --sl-font: 'Funnel Sans Variable';
-    --sl-font-mono: 'JetBrains Mono Variable';
+    --font-display: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --sl-font: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --sl-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
     --ice: #9fd3ee;
     --ember: #ffb07c;
@@ -76,6 +77,19 @@
 :focus-visible {
     outline: 2px solid var(--ice);
     outline-offset: 2px;
+}
+
+body {
+    letter-spacing: -0.02em;
+    -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+kbd,
+samp {
+    letter-spacing: normal;
+    font-feature-settings: 'ss01' 1, 'ss02' 1, 'ss03' 1;
 }
 
 /* Search */

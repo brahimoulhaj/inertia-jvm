@@ -11,7 +11,7 @@ export default defineConfig({
     markdown: { processor: unified({ remarkPlugins: [remarkDocs] }) },
     integrations: [
         starlight({
-            title: 'inertia-jvm',
+            title: 'InertiaJVM',
             description: 'Inertia.js v3 adapters for Spring Boot, Ktor and Jakarta Servlet.',
             favicon: '/favicon.svg',
             social: [{ icon: 'github', label: 'GitHub', href: REPOSITORY }],
