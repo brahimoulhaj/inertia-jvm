@@ -433,14 +433,15 @@ a thread pool for blocking work.
 
 This adapter targets **Inertia v3** and was checked with `@inertiajs/react` 3.11.
 
-The list follows the [Inertia documentation](https://inertiajs.com) and the official
-[Laravel adapter](https://github.com/inertiajs/inertia-laravel). A ticked item works in every adapter, unless it
-names one. Partly supported features are split, or left open with a note.
+The features and their names come from the [Inertia documentation](https://inertiajs.com), so what you know from
+other adapters applies here. The API follows Java and Kotlin conventions. A ticked item works in every adapter,
+unless it names one.
 
 **Responses and assets**
 
 - [x] HTML response on the first visit, JSON on Inertia visits
 - [x] Extra data for the root template (`withViewData`)
+- [x] Your own template engine for the root template (`RootView`)
 - [x] Error pages with the right status and shared data
 - [x] Async controllers (Spring Boot) and suspending handlers (Ktor)
 - [x] Vite tags for the dev server and the production build
@@ -449,9 +450,7 @@ names one. Partly supported features are split, or left open with a note.
 - [ ] Custom asset version in Ktor
 - [ ] Page object in the root template, for example to preload the page component
 - [ ] Custom `id` for the root element (always `app`)
-- [ ] Different root template per page (needs your own `RootView`)
-- [ ] Custom page URL resolver
-- [ ] Route that renders a page without a controller, like `Route::inertia()`
+- [ ] Custom page URL
 - [ ] Check that the page component exists
 
 **Redirects**
@@ -471,7 +470,7 @@ names one. Partly supported features are split, or left open with a note.
 - [x] Infinite scroll, with a helper for Spring Data pages
 - [x] Live props on public, private and presence channels; your application broadcasts the events
 - [ ] Live props on encrypted channels (the channel type sent does not match the client's)
-- [ ] Helper to broadcast new prop values inside an event, like `Inertia::broadcastProps()`
+- [ ] Helper to send new prop values inside a broadcast event
 
 **Shared and flash data**
 
@@ -492,7 +491,7 @@ names one. Partly supported features are split, or left open with a note.
 **Security and data safety**
 
 - [x] History encryption, for all pages or one page, and clearing the history
-- [ ] History encryption for a group of routes
+- [ ] History encryption for one controller or group of routes
 - [x] CSRF token cookie (Spring Boot, through Spring Security)
 - [ ] CSRF token cookie in Ktor
 - [x] Big integers as `BigInt`
@@ -505,8 +504,8 @@ names one. Partly supported features are split, or left open with a note.
 - [x] Running the Node server as a child process, with restarts (Spring Boot and Ktor settings)
 - [ ] Fallback `<head>` content when a page is not rendered on the server
 - [ ] Head tags managed by the server (`serverHead`)
-- [ ] Health check of the SSR server
-- [ ] Event or callback when rendering fails (it is only logged)
+- [ ] Health check of the SSR server, such as a Spring Boot Actuator indicator
+- [ ] Application event when rendering fails (it is only logged)
 - [ ] Custom headers or retries for SSR requests
 
 **Testing and tooling**
