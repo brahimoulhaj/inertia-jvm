@@ -56,7 +56,10 @@ post("/users") {
 
 `useForm` picks the errors up:
 
-```tsx
+<Tabs syncKey="client">
+<TabItem label="React">
+
+```tsx title="src/main/frontend/Pages/Users/Create.tsx"
 import { useForm } from '@inertiajs/react'
 
 export default function CreateUser() {
@@ -66,11 +69,56 @@ export default function CreateUser() {
         <form onSubmit={(event) => { event.preventDefault(); form.post('/users') }}>
             <input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
             {form.errors.name}
+            <input value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
+            {form.errors.email}
             <button disabled={form.processing}>Create</button>
         </form>
     )
 }
 ```
+
+</TabItem>
+<TabItem label="Vue">
+
+```vue title="src/main/frontend/Pages/Users/Create.vue"
+<script setup lang="ts">
+import { useForm } from '@inertiajs/vue3'
+
+const form = useForm({ name: '', email: '' })
+</script>
+
+<template>
+    <form @submit.prevent="form.post('/users')">
+        <input v-model="form.name">
+        {{ form.errors.name }}
+        <input v-model="form.email">
+        {{ form.errors.email }}
+        <button :disabled="form.processing">Create</button>
+    </form>
+</template>
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```svelte title="src/main/frontend/Pages/Users/Create.svelte"
+<script lang="ts">
+    import { useForm } from '@inertiajs/svelte'
+
+    const form = useForm({ name: '', email: '' })
+</script>
+
+<form onsubmit={(event) => { event.preventDefault(); form.post('/users') }}>
+    <input bind:value={form.name}>
+    {form.errors.name}
+    <input bind:value={form.email}>
+    {form.errors.email}
+    <button disabled={form.processing}>Create</button>
+</form>
+```
+
+</TabItem>
+</Tabs>
 
 ## Your own checks
 

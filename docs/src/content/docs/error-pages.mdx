@@ -37,13 +37,56 @@ This needs `io.ktor:ktor-server-status-pages`.
 </TabItem>
 </Tabs>
 
-```tsx title="src/main/frontend/Pages/Error.tsx"
-const messages = { 403: 'You may not see this page.', 404: 'There is no such page.' }
+<Tabs syncKey="client">
+<TabItem label="React">
 
-export default function Error({ status }) {
+```tsx title="src/main/frontend/Pages/Error.tsx"
+const messages: Record<number, string> = {
+    403: 'You may not see this page.',
+    404: 'There is no such page.',
+}
+
+export default function Error({ status }: { status: number }) {
     return <h1>{messages[status] ?? 'Something went wrong.'}</h1>
 }
 ```
+
+</TabItem>
+<TabItem label="Vue">
+
+```vue title="src/main/frontend/Pages/Error.vue"
+<script setup lang="ts">
+defineProps<{ status: number }>()
+
+const messages: Record<number, string> = {
+    403: 'You may not see this page.',
+    404: 'There is no such page.',
+}
+</script>
+
+<template>
+    <h1>{{ messages[status] ?? 'Something went wrong.' }}</h1>
+</template>
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```svelte title="src/main/frontend/Pages/Error.svelte"
+<script lang="ts">
+    let { status }: { status: number } = $props()
+
+    const messages: Record<number, string> = {
+        403: 'You may not see this page.',
+        404: 'There is no such page.',
+    }
+</script>
+
+<h1>{messages[status] ?? 'Something went wrong.'}</h1>
+```
+
+</TabItem>
+</Tabs>
 
 During development, the client shows a response that is not an Inertia page in a modal. That way you still see the
 server's stack trace for errors you do not handle.

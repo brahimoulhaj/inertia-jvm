@@ -40,5 +40,5 @@ All modules are on Maven Central under the group `com.azayr.inertia`.
 They cover the server. The client side, such as `Link`, `useForm`, layouts and prefetching, works as described in the
 [Inertia documentation](https://inertiajs.com).
 
-Examples use Java with Spring Boot, or Kotlin with Ktor. `Inertia.render`, redirects and props are the same in both. The
-client examples use React.
+Examples use Java with Spring Boot, or Kotlin with Ktor. `Inertia.render`, redirects and props are the same in both. Client
+examples come in React, Vue and Svelte.

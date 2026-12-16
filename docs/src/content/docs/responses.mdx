@@ -91,19 +91,60 @@ goes back to the previous page.
 Flash data is shown once. Unlike a prop, it does not come back when the user returns to the page through the browser's
 history.
 
-```tsx
-import { usePage } from '@inertiajs/react'
+<Tabs syncKey="client">
+<TabItem label="React">
 
-export default function Layout({ children }) {
-    const { flash } = usePage()
+```tsx title="src/main/frontend/Layout.tsx"
+import { usePage } from '@inertiajs/react'
+import type { ReactNode } from 'react'
+
+export default function Layout({ children }: { children: ReactNode }) {
+    const message = usePage().flash?.message as string | undefined
     return (
         <>
-            {flash?.message && <p role="status">{flash.message}</p>}
+            {message && <p role="status">{message}</p>}
             {children}
         </>
     )
 }
 ```
+
+</TabItem>
+<TabItem label="Vue">
+
+```vue title="src/main/frontend/Layout.vue"
+<script setup lang="ts">
+import { usePage } from '@inertiajs/vue3'
+
+const page = usePage()
+</script>
+
+<template>
+    <p v-if="page.flash?.message" role="status">{{ page.flash.message }}</p>
+    <slot />
+</template>
+```
+
+</TabItem>
+<TabItem label="Svelte">
+
+```svelte title="src/main/frontend/Layout.svelte"
+<script lang="ts">
+    import { usePage } from '@inertiajs/svelte'
+    import type { Snippet } from 'svelte'
+
+    let { children }: { children: Snippet } = $props()
+    const page = usePage()
+</script>
+
+{#if page.flash?.message}
+    <p role="status">{page.flash.message}</p>
+{/if}
+{@render children()}
+```
+
+</TabItem>
+</Tabs>
 
 ## Files and other responses
 
