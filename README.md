@@ -433,23 +433,92 @@ a thread pool for blocking work.
 
 This adapter targets **Inertia v3** and was checked with `@inertiajs/react` 3.11.
 
-| Feature | |
-| :--- | :--- |
-| HTML and JSON responses, asset versioning | Yes |
-| Redirects: `303`, external, fragment, preserved fragment | Yes |
-| Partial reloads: `only`, `except`, nested paths, reset | Yes |
-| Lazy, always, optional, deferred and rescued props | Yes |
-| Merge, prepend, deep merge and matching | Yes |
-| Once props, infinite scroll | Yes |
-| Live props | Metadata only; the application broadcasts |
-| Shared data and shared prop keys for instant visits | Yes |
-| Validation errors and error bags | Yes |
-| Flash data | Yes |
-| History encryption, big integers | Yes |
-| Server-side rendering | Yes |
-| Testing helpers | Spring Boot only |
-| Precognition | No |
-| DevTools protocol | No |
+The list follows the [Inertia documentation](https://inertiajs.com) and the official
+[Laravel adapter](https://github.com/inertiajs/inertia-laravel). A ticked item works in every adapter, unless it
+names one. Partly supported features are split, or left open with a note.
+
+**Responses and assets**
+
+- [x] HTML response on the first visit, JSON on Inertia visits
+- [x] Extra data for the root template (`withViewData`)
+- [x] Error pages with the right status and shared data
+- [x] Async controllers (Spring Boot) and suspending handlers (Ktor)
+- [x] Vite tags for the dev server and the production build
+- [x] Asset version from the Vite manifest, with a full reload when it changes
+- [x] Custom asset version (Spring Boot and Servlet)
+- [ ] Custom asset version in Ktor
+- [ ] Page object in the root template, for example to preload the page component
+- [ ] Custom `id` for the root element (always `app`)
+- [ ] Different root template per page (needs your own `RootView`)
+- [ ] Custom page URL resolver
+- [ ] Route that renders a page without a controller, like `Route::inertia()`
+- [ ] Check that the page component exists
+
+**Redirects**
+
+- [x] `303` after `PUT`, `PATCH`, `DELETE` and `QUERY`, also for redirects made by other code
+- [x] External redirects (`Inertia.location`)
+- [x] Redirects to a URL with a fragment, and keeping the original fragment
+- [x] Back to the previous page, also after an empty `200` response
+
+**Props**
+
+- [x] Partial reloads: `only`, `except`, nested paths and reset
+- [x] Lazy, always and optional props
+- [x] Deferred props, with groups and rescue
+- [x] Merge, prepend and deep merge, with item matching
+- [x] Once props, with expiry, custom key and forced refresh
+- [x] Infinite scroll, with a helper for Spring Data pages
+- [x] Live props on public, private and presence channels; your application broadcasts the events
+- [ ] Live props on encrypted channels (the channel type sent does not match the client's)
+- [ ] Helper to broadcast new prop values inside an event, like `Inertia::broadcastProps()`
+
+**Shared and flash data**
+
+- [x] Shared props, including once props
+- [x] Shared prop keys for instant visits
+- [ ] Option to hide the shared prop keys
+- [x] Flash data on pages and redirects, kept when the asset version changes
+
+**Forms and validation**
+
+- [x] Validation errors through the session, with error bags
+- [x] First error or all errors per field
+- [x] Automatic errors from `@Valid` (Spring Boot)
+- [ ] Automatic errors from `RequestValidation` in Ktor (add them with `Inertia.back().errors(map)`)
+- [ ] Validation errors as a `422` JSON response for `useHttp`
+- [ ] Precognition (live validation)
+
+**Security and data safety**
+
+- [x] History encryption, for all pages or one page, and clearing the history
+- [ ] History encryption for a group of routes
+- [x] CSRF token cookie (Spring Boot, through Spring Security)
+- [ ] CSRF token cookie in Ktor
+- [x] Big integers as `BigInt`
+
+**Server-side rendering**
+
+- [x] Rendering with the Node server, or the Vite dev server in development
+- [x] Fallback to the browser when rendering fails, or an error if you prefer
+- [x] Turning it off for one page or for some paths
+- [x] Running the Node server as a child process, with restarts (Spring Boot and Ktor settings)
+- [ ] Fallback `<head>` content when a page is not rendered on the server
+- [ ] Head tags managed by the server (`serverHead`)
+- [ ] Health check of the SSR server
+- [ ] Event or callback when rendering fails (it is only logged)
+- [ ] Custom headers or retries for SSR requests
+
+**Testing and tooling**
+
+- [x] Request and page assertions for MockMvc (Spring Boot)
+- [ ] Testing helpers for Ktor and Servlet
+- [ ] Helpers that reload the page or load its deferred props from an assertion
+- [ ] Assertions on the flash data of a redirect
+- [ ] Inertia DevTools
+
+Features of the client packages, such as `Link`, `useForm`, prefetching, polling, optimistic updates and view
+transitions, need nothing from the server and are not listed.
 
 ## Development
 
