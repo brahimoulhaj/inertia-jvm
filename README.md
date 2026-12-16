@@ -29,7 +29,7 @@ class UserController {
 | :--- | :--- | :--- |
 | Spring Boot 4 (Spring MVC) | `inertia-spring-boot-starter` | Available |
 | Any Jakarta Servlet application | `inertia-servlet` | Available |
-| [Ktor 3](#ktor) | `inertia-ktor` | From 0.2.0, not released yet |
+| [Ktor 3](#ktor) | `inertia-ktor` | Available |
 | Others, such as Quarkus, Micronaut or Javalin | [Build on `inertia-core`](#anything-else) | Contributions welcome |
 
 Requires Java 17. The starter is tested with Spring Boot 4.0, 4.1 and 4.2. WebFlux is not supported.
@@ -55,14 +55,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.1.0'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.0'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
