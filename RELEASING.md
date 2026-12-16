@@ -14,9 +14,11 @@
 
 ## Every release
 
-1. Push a tag such as `v0.1.0`. The release workflow tests, signs and uploads that version.
-2. Review the deployment on central.sonatype.com and publish it. A published version cannot be changed or deleted.
-3. Once it is on Maven Central, update the version in `README.md` and in `docs/src/site.mjs`.
+1. Set the version in `cli/package.json` and commit it.
+2. Push a tag such as `v0.1.0`. The release workflow tests, signs and uploads that version.
+3. Review the deployment on central.sonatype.com and publish it. A published version cannot be changed or deleted.
+4. Publish the `npx` command, which prints that version: `cd cli && npm login && npm publish`.
+5. Once both are public, update the version in `README.md` and in `docs/src/site.mjs`.
 
 ## Listing on the Inertia website
 

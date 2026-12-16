@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro'
 import { getCollection } from 'astro:content'
 import { coverage } from '../coverage'
+import { template } from '../template'
 import { BASE, SITE, VERSION } from '../site.mjs'
 
 /** Serves every page as Markdown, for "Copy page" and for tools that read the docs. */
@@ -15,6 +16,8 @@ export const GET: APIRoute = ({ props: { page } }) => {
         .replace(/^( *)<TabItem label="(.*?)".*>$/gm, '$1**$2**')
         .replace(/^ *<\/?(Tabs|TabItem|Steps).*>\n/gm, '')
         .replace('<Coverage />', coverage)
+        .replace(/^( *)<Code .*lang="(.*?)" title="(.*?)" \/>$/gm, (_, indent, lang, file) =>
+            `\`\`\`${lang} title="${file}"\n${template(file)}\`\`\``.replace(/^(?=.)/gm, indent))
         .replaceAll('](/', `](${SITE}${BASE}/`)
         .replaceAll('%VERSION%', VERSION)
         .trim()

@@ -7,7 +7,7 @@ on:
     paths: &paths
       - docs/**
       - README.md                   # holds the feature list
-      - example/vite/hot-file.ts    # shown in the quick start
+      - cli/template/**             # shown in the manual setup
       - .github/workflows/docs.yml
   pull_request:
     paths: *paths

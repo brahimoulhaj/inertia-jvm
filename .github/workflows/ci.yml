@@ -25,6 +25,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew check javadoc -PspringBootVersion=${{ matrix.spring-boot }}
 
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Set up a project and build it
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app" && touch build.gradle
+          node "$GITHUB_WORKSPACE/cli/cli.js" init
+          npm run typecheck
+          npm run build
+
   example:
     runs-on: ubuntu-latest
     defaults:

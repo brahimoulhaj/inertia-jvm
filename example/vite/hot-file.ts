@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import type { Plugin } from 'vite'
 
-/** Tells the Spring application where the dev server runs, for as long as it runs. */
+/** Tells the server where the dev server runs, for as long as it runs. */
 export default function hotFile(path = 'vite.hot'): Plugin {
     return {
         name: 'inertia-hot-file',
