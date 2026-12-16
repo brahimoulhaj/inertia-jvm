@@ -1,0 +1,3 @@
+# The npx command copies these files, and its tests compare them
+cli/** text eol=lf
+example/vite/** text eol=lf

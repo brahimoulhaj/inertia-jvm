@@ -29,7 +29,7 @@ setting in Ktor.
 
 ## Development
 
-While Vite's dev server runs, the [hot file plugin](/quick-start/#frontend) keeps its URL in `vite.hot`. The server reads
+While Vite's dev server runs, the [hot file plugin](/manual-setup/) keeps its URL in `vite.hot`. The server reads
 the file on every request. You can start and stop Vite at any time, and it may pick another port.
 
 The file is looked up in the server's working directory. Set the path when the two differ, such as in a multi-module

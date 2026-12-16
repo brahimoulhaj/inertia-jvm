@@ -1,0 +1,62 @@
+---
+title: Manual setup
+description: What npx inertia-jvm init does, step by step.
+---
+
+import { Code, Steps } from '@astrojs/starlight/components'
+import { template } from '../../template'
+
+Use this to fit Inertia into an existing frontend, or with Vue or Svelte. Otherwise, the command in the
+[quick start](/quick-start/#frontend) does all of it.
+
+<Steps>
+
+1. Install the client and Vite in the root of the project.
+
+    ```bash
+    npm init -y
+    npm pkg set type=module
+    npm install @inertiajs/react react react-dom
+    npm install --save-dev @inertiajs/vite @vitejs/plugin-react vite
+    npm install --save-dev typescript @types/node @types/react @types/react-dom
+    ```
+
+2. Create the HTML document that full page loads start from. No template engine is needed.
+
+    <Code code={template("src/main/resources/templates/app.html")} lang="html" title="src/main/resources/templates/app.html" />
+
+3. Configure Vite. The build goes where the server finds it.
+
+    <Code code={template("vite.config.ts")} lang="ts" title="vite.config.ts" />
+
+    `emptyOutDir` deletes everything in `src/main/resources/static` on each build. Keep your own static files in
+    `src/main/frontend/public`, from where Vite copies them.
+
+4. Add the plugin that tells the server where the dev server runs.
+
+    <Code code={template("vite/hot-file.ts")} lang="ts" title="vite/hot-file.ts" />
+
+5. Configure TypeScript.
+
+    <Code code={template("tsconfig.json")} lang="json" title="tsconfig.json" />
+
+6. Add the entry module and a page.
+
+    <Code code={template("src/main/frontend/main.tsx")} lang="tsx" title="src/main/frontend/main.tsx" />
+
+    <Code code={template("src/main/frontend/Pages/Home.tsx")} lang="tsx" title="src/main/frontend/Pages/Home.tsx" />
+
+7. Keep generated files out of Git.
+
+    ```txt title=".gitignore"
+    node_modules/
+    vite.hot
+    src/main/resources/static/
+    ```
+
+</Steps>
+
+## Vue and Svelte
+
+Replace `@inertiajs/react`, `react` and `@vitejs/plugin-react` with the packages for your library, and name your entry
+module in `vite.config.ts`. If it is not called `main.tsx`, [tell the server](/frontend/#vue-and-svelte) too.

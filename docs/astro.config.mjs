@@ -52,7 +52,7 @@ export default defineConfig({
             sidebar: [
                 {
                     label: 'Start here',
-                    items: ['introduction', 'quick-start', 'how-it-works', 'frontend'],
+                    items: ['introduction', 'quick-start', 'how-it-works', 'frontend', 'manual-setup'],
                 },
                 {
                     label: 'Guides',

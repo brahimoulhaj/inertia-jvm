@@ -68,6 +68,17 @@ implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.1'
 </dependency>
 ```
 
+### Frontend
+
+In the folder that holds `build.gradle` or `pom.xml`:
+
+```bash
+npx inertia-jvm init
+```
+
+It adds the root template, Vite, React, a first page and [skills for AI agents](cli/skills), and leaves existing files
+as they are. The next two sections describe what it sets up.
+
 ### Root template
 
 Create `src/main/resources/templates/app.html`. It is plain HTML, so no template engine is needed.
@@ -525,6 +536,7 @@ transitions, need nothing from the server and are not listed.
 ```bash
 ./gradlew check                                  # all tests
 ./gradlew check -PspringBootVersion=4.2.0        # against another Spring Boot version
+cd cli && npm test                               # the npx command
 cd example && npm install && npm run dev         # example frontend
 ./gradlew :example:bootRun                       # example server, on http://localhost:8080
 ./gradlew :example-ktor:run                      # the same with Ktor
