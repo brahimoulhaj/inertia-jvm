@@ -303,4 +303,75 @@ class InertiaPluginTest {
         assertThat(client.get("/shop/").bodyAsText()).contains("src=\"/shop/assets/", "\"url\":\"/shop/\"")
         assertThat(client.post("/shop/save").headers[HttpHeaders.Location]).isEqualTo("/shop/")
     }
+
+    @Test
+    fun `useHttp gets 422 JSON validation errors`() = app { client ->
+        val response = client.post("/invalid") {
+            header(HttpHeaders.Accept, "application/json")
+        }
+        assertThat(response.status).isEqualTo(HttpStatusCode.UnprocessableEntity)
+        assertThat(response.headers[HttpHeaders.ContentType]).startsWith("application/json")
+        val body = response.page()
+        assertThat(body["message"]?.jsonPrimitive?.content).isEqualTo("Taken")
+        assertThat(body["errors"]?.jsonObject?.get("email")?.jsonArray?.map { it.jsonPrimitive.content })
+            .containsExactly("Taken", "Too long")
+    }
+
+    @Test
+    fun `precognition validates and skips side effects`() {
+        var saved = 0
+        app(
+            module = {
+                install(Sessions) { inertia() }
+                routing {
+                    post("/precog") {
+                        val errors = buildMap {
+                            if (call.shouldValidate("name")) put("name", "required")
+                        }
+                        if (call.request.queryParameters["invalid"] == "true" && errors.isNotEmpty()) {
+                            return@post call.respond(Inertia.back().errors(errors))
+                        }
+                        if (call.isPrecognition) {
+                            return@post call.respond(Inertia.precognition())
+                        }
+                        saved++
+                        call.respond(Inertia.redirect("/"))
+                    }
+                }
+            },
+        ) { client ->
+            val failed = client.post("/precog?invalid=true") {
+                header("Precognition", "true")
+                header("Precognition-Validate-Only", "name")
+                header(HttpHeaders.Accept, "application/json")
+            }
+            assertThat(failed.status).isEqualTo(HttpStatusCode.UnprocessableEntity)
+            assertThat(failed.headers["Precognition"]).isEqualTo("true")
+            assertThat(failed.headers.getAll(HttpHeaders.Vary)).contains("Precognition")
+            assertThat(failed.page()["errors"]?.jsonObject?.get("name")?.jsonArray?.map { it.jsonPrimitive.content })
+                .containsExactly("required")
+
+            val skipped = client.post("/precog?invalid=true") {
+                header("Precognition", "true")
+                header("Precognition-Validate-Only", "email")
+                header(HttpHeaders.Accept, "application/json")
+            }
+            assertThat(skipped.status).isEqualTo(HttpStatusCode.NoContent)
+            assertThat(skipped.headers["Precognition"]).isEqualTo("true")
+            assertThat(skipped.headers["Precognition-Success"]).isEqualTo("true")
+
+            val passed = client.post("/precog") {
+                header("Precognition", "true")
+                header(HttpHeaders.Accept, "application/json")
+            }
+            assertThat(passed.status).isEqualTo(HttpStatusCode.NoContent)
+            assertThat(passed.headers["Precognition"]).isEqualTo("true")
+            assertThat(passed.headers["Precognition-Success"]).isEqualTo("true")
+            assertThat(saved).isEqualTo(0)
+
+            val submitted = client.post("/precog") { inertia() }
+            assertThat(submitted.status).isEqualTo(HttpStatusCode.Found)
+            assertThat(saved).isEqualTo(1)
+        }
+    }
 }

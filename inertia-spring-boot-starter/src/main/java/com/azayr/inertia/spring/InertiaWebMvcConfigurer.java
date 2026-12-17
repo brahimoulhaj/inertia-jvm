@@ -2,6 +2,7 @@ package com.azayr.inertia.spring;
 
 import com.azayr.inertia.InertiaEngine;
 import org.springframework.context.MessageSource;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -17,6 +18,11 @@ class InertiaWebMvcConfigurer implements WebMvcConfigurer {
     InertiaWebMvcConfigurer(InertiaEngine engine, MessageSource messages) {
         this.engine = engine;
         this.messages = messages;
+    }
+
+    @Override
+    public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+        resolvers.add(new PrecognitionArgumentResolver());
     }
 
     @Override

@@ -152,6 +152,87 @@ Ktor.
 
 With two forms on a page, give each an `errorBag` on the client. The adapter puts the errors in the right one.
 
+## Precognition (live validation)
+
+Inertia's Precognition lets forms validate fields on the server as the user fills them in, without running the controller's
+side effects. Requests arrive with `Precognition: true` and an optional `Precognition-Validate-Only` header; the adapter
+filters errors to the requested fields and responds with `422` JSON or `204` (`Precognition-Success: true`).
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+On controllers that use `@Valid` (with no `BindingResult`), Precognition works automatically—invalid fields return `422`
+filtered by `Precognition-Validate-Only`, and when validation passes, the adapter returns `204` (`Precognition-Success: true`)
+before the method body runs, so no `Precognition` parameter is needed.
+
+When you also have custom checks inside the controller (such as a database lookup not expressed as a Bean Validation
+constraint), inject `BindingResult` and `Precognition`, use `shouldValidate(field)` to skip checks for untouched fields,
+and call `precognition.finish()` right before side effects:
+
+```java
+@PostMapping("/users")
+InertiaRedirect store(@Valid @RequestBody UserForm form, BindingResult result, Precognition precognition) {
+    if (precognition.shouldValidate("email") && !result.hasFieldErrors("email") && users.exists(form.email())) {
+        result.rejectValue("email", "taken", "Already taken");
+    }
+    if (result.hasErrors()) {
+        return Inertia.back().errors(InertiaErrors.from(result));
+    }
+    precognition.finish();
+    users.create(form);
+    return Inertia.redirect("/users").flash("message", "User created");
+}
+```
+
+In `@RestController` endpoints that return a DTO (such as endpoints called with `useHttp`), use
+`precognition.fail("email", "Already taken")` to report custom validation errors.
+
+</TabItem>
+<TabItem label="Ktor">
+
+Check `call.shouldValidate(field)` for expensive checks, return `Inertia.back().errors(...)` on failure, and return
+`Inertia.precognition()` before side effects when `call.isPrecognition` is `true`:
+
+```kotlin
+post("/users") {
+    val form = call.receive<UserForm>()
+    val errors = buildMap {
+        if (form.name.isBlank()) put("name", "must not be blank")
+        if (call.shouldValidate("email") && users.exists(form.email)) {
+            put("email", "Already taken")
+        }
+    }
+    if (errors.isNotEmpty()) {
+        return@post call.respond(Inertia.back().errors(errors))
+    }
+    if (call.isPrecognition) {
+        return@post call.respond(Inertia.precognition())
+    }
+    users.create(form)
+    call.respond(Inertia.redirect("/users").flash("message", "User created"))
+}
+```
+
+</TabItem>
+</Tabs>
+
+## `useHttp` (`422` JSON)
+
+When a non-Inertia request sends `Accept: application/json` (as `useHttp` does), validation failures from `@Valid`,
+`Inertia.back().errors(...)`, or `precognition.fail(...)` return HTTP `422` with:
+
+```json
+{
+  "message": "Already taken",
+  "errors": {
+    "email": ["Already taken"]
+  }
+}
+```
+
+`useHttp` reads `errors` automatically, collapsing each list to its first message unless `.withAllErrors()` is enabled on
+the client.
+
 ## Your own exception handler
 
 In Spring Boot, an `@ExceptionHandler` of yours for validation exceptions takes precedence. Spring's

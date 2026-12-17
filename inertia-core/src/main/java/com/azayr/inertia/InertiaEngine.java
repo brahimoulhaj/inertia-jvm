@@ -6,6 +6,7 @@ import com.azayr.inertia.view.RootView;
 import com.azayr.inertia.vite.AssetProvider;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,10 +78,44 @@ public final class InertiaEngine {
         if (result instanceof InertiaRedirect redirect) {
             return redirect(redirect, request);
         }
+        if (result instanceof InertiaPrecognition) {
+            return precognitionSuccess();
+        }
         String url = ((InertiaLocation) result).url();
         return request.isInertia()
                 ? InertiaReply.of(409, InertiaHeaders.LOCATION, url)
                 : InertiaReply.of(302, "Location", url);
+    }
+
+    /**
+     * Builds the right validation error response for the request:
+     * <ul>
+     *     <li>Precognition ({@code Precognition: true}): filters by {@code Precognition-Validate-Only}
+     *         and returns {@code 422} JSON with {@code Precognition: true}, or {@code 204} with
+     *         {@code Precognition-Success: true} when no requested fields failed.</li>
+     *     <li>Non-Inertia JSON clients such as {@code useHttp} ({@code Accept: application/json}):
+     *         returns {@code 422} JSON with {@code message} and {@code errors}.</li>
+     *     <li>Inertia visits and regular browser requests: redirects back with errors in the session.</li>
+     * </ul>
+     */
+    public InertiaReply validationErrors(Map<String, ?> errors, InertiaRequest request) {
+        Map<String, List<String>> normalized = normalizeErrors(errors);
+        if (request.isPrecognition()) {
+            return precognitionErrors(normalized, request);
+        }
+        if (!request.isInertia() && request.wantsJson()) {
+            return unprocessable(normalized, false);
+        }
+        return redirect(Inertia.back().errors(normalized), request);
+    }
+
+    /** Builds a {@code 204 No Content} Precognition success reply. */
+    public InertiaReply precognitionSuccess() {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Vary", InertiaHeaders.PRECOGNITION);
+        headers.put(InertiaHeaders.PRECOGNITION, "true");
+        headers.put(InertiaHeaders.PRECOGNITION_SUCCESS, "true");
+        return new InertiaReply(204, headers, "");
     }
 
     /** Adapts a redirect to what the Inertia client can follow. */
@@ -97,6 +132,14 @@ public final class InertiaEngine {
     }
 
     private InertiaReply redirect(InertiaRedirect redirect, InertiaRequest request) {
+        if (request.isPrecognition()) {
+            return redirect.errors.isEmpty()
+                    ? precognitionSuccess()
+                    : precognitionErrors(flattenErrors(redirect.errors), request);
+        }
+        if (!request.isInertia() && request.wantsJson() && !redirect.errors.isEmpty()) {
+            return unprocessable(flattenErrors(redirect.errors), false);
+        }
         InertiaSession session = request.session();
         if (!redirect.flash.isEmpty()) {
             Map<String, Object> flash = storedMap(session.get(FLASH));
@@ -246,6 +289,60 @@ public final class InertiaEngine {
         return requestedBag == null || requestedBag.isBlank()
                 ? storedMap(defaultBag)
                 : storedMap(Map.of(requestedBag, defaultBag));
+    }
+
+    private InertiaReply precognitionErrors(Map<String, List<String>> errors, InertiaRequest request) {
+        Map<String, List<String>> filtered = new LinkedHashMap<>();
+        errors.forEach((field, messages) -> {
+            if (request.shouldValidate(field) && !messages.isEmpty()) {
+                filtered.put(field, messages);
+            }
+        });
+        return filtered.isEmpty() ? precognitionSuccess() : unprocessable(filtered, true);
+    }
+
+    private InertiaReply unprocessable(Map<String, List<String>> errors, boolean precognition) {
+        String message = errors.values().stream()
+                .flatMap(List::stream)
+                .findFirst()
+                .orElse("Validation failed");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", message);
+        body.put("errors", errors);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Vary", precognition ? InertiaHeaders.PRECOGNITION : InertiaHeaders.INERTIA);
+        if (precognition) {
+            headers.put(InertiaHeaders.PRECOGNITION, "true");
+        }
+        headers.put("Content-Type", "application/json");
+        return new InertiaReply(422, headers, json.write(body));
+    }
+
+    private static Map<String, List<String>> normalizeErrors(Map<String, ?> errors) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (errors == null) {
+            return result;
+        }
+        errors.forEach((field, value) -> {
+            List<String> messages = result.computeIfAbsent(field, k -> new ArrayList<>());
+            if (value instanceof Collection<?> many) {
+                many.forEach(item -> messages.add(String.valueOf(item)));
+            } else if (value != null) {
+                messages.add(String.valueOf(value));
+            }
+        });
+        return result;
+    }
+
+    private static Map<String, List<String>> flattenErrors(Map<String, Map<String, List<String>>> bags) {
+        Map<String, List<String>> defaultBag = bags.get(InertiaRedirect.DEFAULT_BAG);
+        if (defaultBag != null) {
+            return defaultBag;
+        }
+        Map<String, List<String>> merged = new LinkedHashMap<>();
+        bags.values().forEach(bag -> bag.forEach((field, messages) ->
+                merged.computeIfAbsent(field, k -> new ArrayList<>()).addAll(messages)));
+        return merged;
     }
 
     /** A mutable copy of a map this class stored earlier; empty for {@code null}. */

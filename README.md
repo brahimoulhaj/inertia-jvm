@@ -231,7 +231,27 @@ The server always shares `errors`.
 ## Validation
 
 When `@Valid` input of an Inertia request is invalid, the user is sent back to the form with the errors, and
-`useForm` shows them. Nothing needs to be handled in the controller. Other clients still get a `400`.
+`useForm` shows them. Nothing needs to be handled in the controller. Clients sending `Accept: application/json` (such as
+`useHttp`) receive a `422` JSON response with `{ message, errors }`; other clients still get a `400`.
+
+[Precognition](https://inertiajs.com/forms#precognition) (live validation) works automatically on `@Valid` controllers—when
+validation passes on a Precognition request, the adapter answers `204` (`Precognition-Success: true`) before the method
+body runs. Only inject `Precognition` (and `BindingResult`) when you also perform custom checks inside the controller:
+
+```java
+@PostMapping("/users")
+InertiaRedirect store(@Valid @RequestBody UserForm form, BindingResult result, Precognition precognition) {
+    if (precognition.shouldValidate("email") && !result.hasFieldErrors("email") && users.exists(form.email())) {
+        result.rejectValue("email", "taken", "Already taken");
+    }
+    if (result.hasErrors()) {
+        return Inertia.back().errors(InertiaErrors.from(result));
+    }
+    precognition.finish();
+    users.create(form);
+    return Inertia.redirect("/users").flash("message", "User created");
+}
+```
 
 Nested fields use dots: `items[0].name` becomes `items.0.name`. Error bags work through the client's `errorBag`
 option. To add errors yourself:
@@ -499,8 +519,8 @@ unless it names one.
 - [x] First error or all errors per field
 - [x] Automatic errors from `@Valid` (Spring Boot)
 - [ ] Automatic errors from `RequestValidation` in Ktor (add them with `Inertia.back().errors(map)`)
-- [ ] Validation errors as a `422` JSON response for `useHttp`
-- [ ] Precognition (live validation)
+- [x] Validation errors as a `422` JSON response for `useHttp`
+- [x] Precognition (live validation)
 
 **Security and data safety**
 

@@ -90,13 +90,38 @@ public val InertiaPlugin: ApplicationPlugin<InertiaPluginConfig> =
  */
 public fun <T> suspending(block: suspend () -> T): Supplier<T> = Supplier { runBlocking { block() } }
 
+/** Whether the client is asking for Precognition live validation (`Precognition: true`). */
+public val ApplicationCall.isPrecognition: Boolean
+    get() = "true".equals(request.headers[InertiaHeaders.PRECOGNITION], ignoreCase = true)
+
+/** Field names listed in `Precognition-Validate-Only`, or empty when all fields should be validated. */
+public val ApplicationCall.precognitionFields: List<String>
+    get() = request.headers[InertiaHeaders.PRECOGNITION_VALIDATE_ONLY]
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?: emptyList()
+
+/**
+ * Whether [field] should be validated for this call. Always `true` outside Precognition or when
+ * `Precognition-Validate-Only` is absent. Supports dot paths and `*` wildcards.
+ */
+public fun ApplicationCall.shouldValidate(field: String): Boolean =
+    KtorInertiaRequest(this, KotlinxCodec()).shouldValidate(field)
+
 /** Writes the headers, and returns the content to send. */
 private fun ApplicationCall.write(reply: InertiaReply): OutgoingContent {
     var contentType: ContentType? = null
     reply.headers().forEach { (name, value) ->
         when {
             name == HttpHeaders.ContentType -> contentType = ContentType.parse(value)
-            // Vary is set on every response, and a redirect being adapted has set its Location
+            name == HttpHeaders.Vary -> {
+                val existing = response.headers.values(HttpHeaders.Vary).joinToString(",").lowercase()
+                value.split(',').map { it.trim() }
+                    .filter { it.isNotEmpty() && it.lowercase() !in existing }
+                    .forEach { response.headers.append(HttpHeaders.Vary, it) }
+            }
+            // A redirect being adapted may have already set its Location
             name !in response.headers -> response.headers.append(name, value)
         }
     }

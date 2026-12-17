@@ -26,11 +26,12 @@ public final class InertiaServlets {
         write(engine.respond(result, new ServletInertiaRequest(request)), response);
     }
 
-    static void write(InertiaReply reply, HttpServletResponse response) throws IOException {
+    /** Writes a pre-built {@link InertiaReply} to the servlet response. */
+    public static void write(InertiaReply reply, HttpServletResponse response) throws IOException {
         response.setStatus(reply.status());
         reply.headers().forEach((name, value) -> {
             switch (name) {
-                case "Vary" -> addVary(response);
+                case "Vary" -> addVary(response, value);
                 case "Content-Type" -> response.setContentType(value);
                 default -> response.setHeader(name, value);
             }
@@ -43,10 +44,21 @@ public final class InertiaServlets {
     }
 
     static void addVary(HttpServletResponse response) {
-        boolean present = response.getHeaders("Vary").stream()
-                .anyMatch(value -> value.toLowerCase(Locale.ROOT).contains(InertiaHeaders.INERTIA.toLowerCase(Locale.ROOT)));
-        if (!present) {
-            response.addHeader("Vary", InertiaHeaders.INERTIA);
+        addVary(response, InertiaHeaders.INERTIA);
+    }
+
+    static void addVary(HttpServletResponse response, String values) {
+        for (String part : values.split(",")) {
+            String token = part.trim();
+            if (token.isEmpty()) {
+                continue;
+            }
+            String lower = token.toLowerCase(Locale.ROOT);
+            boolean present = response.getHeaders("Vary").stream()
+                    .anyMatch(value -> value.toLowerCase(Locale.ROOT).contains(lower));
+            if (!present) {
+                response.addHeader("Vary", token);
+            }
         }
     }
 }

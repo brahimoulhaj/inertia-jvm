@@ -55,6 +55,11 @@ public final class Inertia {
         return new InertiaLocation(url);
     }
 
+    /** Answers a Precognition live-validation request as valid ({@code 204 No Content}). */
+    public static InertiaPrecognition precognition() {
+        return InertiaPrecognition.INSTANCE;
+    }
+
     // ---- props
 
     /** A regular prop that is only evaluated when the response includes it. */

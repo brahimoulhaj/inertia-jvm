@@ -246,6 +246,96 @@ class InertiaEngineTest {
         assertThat(lenient.respond(Inertia.render("P"), get("/")).body()).as("server down").contains("<div id=\"app\">");
     }
 
+    @Test
+    void jsonClientsGet422ValidationErrors() {
+        InertiaEngine engine = engine().build();
+        FakeRequest httpRequest = new FakeRequest("POST", "/users").with("Accept", "application/json");
+        Map<String, Object> errors = Map.of("email", List.of("required", "invalid"), "name", "too short");
+
+        InertiaReply reply = engine.validationErrors(errors, httpRequest);
+        assertThat(reply.status()).isEqualTo(422);
+        assertThat(reply.headers()).containsEntry("Content-Type", "application/json")
+                .doesNotContainKey(InertiaHeaders.PRECOGNITION);
+        Map<String, Object> body = page(reply);
+        assertThat(body.get("message")).isIn("required", "too short");
+        assertThat(body.get("errors")).isEqualTo(Map.of("email", List.of("required", "invalid"), "name", List.of("too short")));
+        assertThat(httpRequest.session).isEmpty();
+
+        // Inertia.back().errors(...) also produces 422 JSON for non-Inertia JSON clients
+        InertiaReply fromRedirect = engine.respond(Inertia.back().error("email", "taken"), httpRequest);
+        assertThat(fromRedirect.status()).isEqualTo(422);
+        assertThat(page(fromRedirect)).isEqualTo(Map.of("message", "taken", "errors", Map.of("email", List.of("taken"))));
+
+        // Inertia visits still redirect back with session errors
+        FakeRequest inertiaVisit = inertia("POST", "/users").with("Referer", "https://example.com/users/new");
+        InertiaReply visitReply = engine.validationErrors(Map.of("email", "taken"), inertiaVisit);
+        assertThat(visitReply.status()).isEqualTo(302);
+        assertThat(visitReply.headers()).containsEntry("Location", "/users/new");
+    }
+
+    @Test
+    void precognitionValidationAndFiltering() {
+        InertiaEngine engine = engine().build();
+        FakeRequest precog = new FakeRequest("POST", "/users")
+                .with(InertiaHeaders.PRECOGNITION, "true")
+                .with("Accept", "application/json");
+
+        // Explicit success
+        InertiaReply ok = engine.respond(Inertia.precognition(), precog);
+        assertThat(ok.status()).isEqualTo(204);
+        assertThat(ok.body()).isEmpty();
+        assertThat(ok.headers()).containsEntry(InertiaHeaders.PRECOGNITION, "true")
+                .containsEntry(InertiaHeaders.PRECOGNITION_SUCCESS, "true")
+                .containsEntry("Vary", InertiaHeaders.PRECOGNITION);
+
+        // Redirect without errors on a Precognition request returns 204 and does not touch session
+        InertiaReply redirectOk = engine.respond(Inertia.redirect("/users").flash("msg", "hi"), precog);
+        assertThat(redirectOk.status()).isEqualTo(204);
+        assertThat(redirectOk.headers()).containsEntry(InertiaHeaders.PRECOGNITION_SUCCESS, "true");
+        assertThat(precog.session).isEmpty();
+
+        // Without Precognition-Validate-Only, all errors are returned as 422
+        Map<String, List<String>> allErrors = Map.of(
+                "name", List.of("required"),
+                "email", List.of("invalid"),
+                "email_confirmation", List.of("mismatch"),
+                "items.0.name", List.of("blank"),
+                "items.0.price", List.of("negative"),
+                "address.city", List.of("required"));
+        InertiaReply failed = engine.validationErrors(allErrors, precog);
+        assertThat(failed.status()).isEqualTo(422);
+        assertThat(failed.headers()).containsEntry(InertiaHeaders.PRECOGNITION, "true")
+                .containsEntry("Vary", InertiaHeaders.PRECOGNITION);
+        assertThat((Map<?, ?>) page(failed).get("errors")).hasSize(6);
+
+        // With Precognition-Validate-Only, only matching fields (exact, parent, wildcard) are returned
+        FakeRequest filtered = new FakeRequest("POST", "/users")
+                .with(InertiaHeaders.PRECOGNITION, "true")
+                .with(InertiaHeaders.PRECOGNITION_VALIDATE_ONLY, "email, items.*.name, address");
+        assertThat(filtered.precognitionFields()).containsExactly("email", "items.*.name", "address");
+        assertThat(filtered.shouldValidate("email")).isTrue();
+        assertThat(filtered.shouldValidate("email_confirmation")).isFalse();
+        assertThat(filtered.shouldValidate("items.0.name")).isTrue();
+        assertThat(filtered.shouldValidate("items.0.price")).isFalse();
+        assertThat(filtered.shouldValidate("address.city")).isTrue();
+
+        InertiaReply partial = engine.validationErrors(allErrors, filtered);
+        assertThat(partial.status()).isEqualTo(422);
+        assertThat(page(partial).get("errors")).isEqualTo(Map.of(
+                "email", List.of("invalid"),
+                "items.0.name", List.of("blank"),
+                "address.city", List.of("required")));
+
+        // When only untouched fields have errors, Precognition succeeds with 204
+        FakeRequest untouchedOnly = new FakeRequest("POST", "/users")
+                .with(InertiaHeaders.PRECOGNITION, "true")
+                .with(InertiaHeaders.PRECOGNITION_VALIDATE_ONLY, "bio");
+        InertiaReply passed = engine.respond(Inertia.back().errors(allErrors), untouchedOnly);
+        assertThat(passed.status()).isEqualTo(204);
+        assertThat(passed.headers()).containsEntry(InertiaHeaders.PRECOGNITION, "true")
+                .containsEntry(InertiaHeaders.PRECOGNITION_SUCCESS, "true");
+    }
+
     private HttpSsrGateway ssr(String url, boolean throwOnError) {
         return new HttpSsrGateway(json, AssetProvider.none(), url, Duration.ofSeconds(2), throwOnError);
     }

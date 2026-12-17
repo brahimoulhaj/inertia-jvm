@@ -43,6 +43,18 @@ public final class InertiaMockMvc {
         };
     }
 
+    /** Makes the request a Precognition live-validation request, optionally limited to specific fields. */
+    public static RequestPostProcessor precognition(String... fields) {
+        return request -> {
+            request.addHeader(InertiaHeaders.PRECOGNITION, "true");
+            request.addHeader("Accept", "application/json");
+            if (fields.length > 0) {
+                request.addHeader(InertiaHeaders.PRECOGNITION_VALIDATE_ONLY, String.join(",", fields));
+            }
+            return request;
+        };
+    }
+
     /** Checks the page object of an HTML or JSON response. */
     public static ResultMatcher page(Consumer<InertiaPageAssert> assertions) {
         return result -> assertions.accept(InertiaPageAssert.parse(result.getResponse()));

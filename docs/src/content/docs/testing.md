@@ -43,6 +43,18 @@ mvc.perform(get("/users").with(partialReload("Users/Index", "stats")))
         .andExpect(page(page -> page.hasProp("stats").missingProp("users")));
 ```
 
+## Precognition
+
+Simulate live validation with `precognition(fields...)`:
+
+```java
+mvc.perform(post("/users").with(precognition("email"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"bad\"}"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(header().string("Precognition", "true"));
+```
+
 ## Assertions
 
 | Method | Checks |

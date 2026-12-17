@@ -75,14 +75,29 @@ class TestApplication {
                     InertiaPages.scroll(() -> new SliceImpl<>(List.of("b"), PageRequest.of(1, 1), true))));
         }
 
+        final java.util.concurrent.atomic.AtomicInteger validSaved = new java.util.concurrent.atomic.AtomicInteger();
+
         @PostMapping("/valid")
         InertiaRedirect valid(@Valid @RequestBody Form form) {
+            validSaved.incrementAndGet();
             return Inertia.redirect("/page").flash("toast", "saved");
         }
 
         @PostMapping("/manual")
         InertiaResult manual(@Valid @RequestBody Form form, BindingResult result) {
             return result.hasErrors() ? Inertia.back().errors(InertiaErrors.from(result)) : Inertia.redirect("/page");
+        }
+
+        final java.util.concurrent.atomic.AtomicInteger saved = new java.util.concurrent.atomic.AtomicInteger();
+
+        @PostMapping("/precog")
+        InertiaRedirect precog(@Valid @RequestBody Form form, Precognition precognition) {
+            if (precognition.shouldValidate("title") && "taken".equals(form.title())) {
+                return Inertia.back().error("title", "already taken");
+            }
+            precognition.finish();
+            saved.incrementAndGet();
+            return Inertia.redirect("/page").flash("toast", "saved");
         }
 
         @PostMapping("/param")
@@ -116,6 +131,15 @@ class TestApplication {
 
         @DeleteMapping("/void")
         void nothing() {
+        }
+
+        @PostMapping("/api/items")
+        Map<String, String> createItem(@Valid @RequestBody Form form, Precognition precognition) {
+            if ("taken".equals(form.title())) {
+                precognition.fail("title", "already taken");
+            }
+            precognition.finish();
+            return Map.of("title", form.title());
         }
     }
 

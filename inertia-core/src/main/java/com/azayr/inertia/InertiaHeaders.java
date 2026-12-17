@@ -14,6 +14,9 @@ public final class InertiaHeaders {
     public static final String ERROR_BAG = "X-Inertia-Error-Bag";
     public static final String EXCEPT_ONCE_PROPS = "X-Inertia-Except-Once-Props";
     public static final String INFINITE_SCROLL_MERGE_INTENT = "X-Inertia-Infinite-Scroll-Merge-Intent";
+    public static final String PRECOGNITION = "Precognition";
+    public static final String PRECOGNITION_VALIDATE_ONLY = "Precognition-Validate-Only";
+    public static final String PRECOGNITION_SUCCESS = "Precognition-Success";
 
     private InertiaHeaders() {
     }

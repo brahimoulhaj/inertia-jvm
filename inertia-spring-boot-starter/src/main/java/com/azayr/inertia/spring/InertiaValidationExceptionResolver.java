@@ -1,7 +1,8 @@
 package com.azayr.inertia.spring;
 
-import com.azayr.inertia.Inertia;
 import com.azayr.inertia.InertiaEngine;
+import com.azayr.inertia.InertiaReply;
+import com.azayr.inertia.InertiaRequest;
 import com.azayr.inertia.servlet.InertiaServlets;
 import com.azayr.inertia.servlet.ServletInertiaRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,7 +20,11 @@ import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 
-/** Sends Inertia users whose input failed {@code @Valid} back to the form, with the errors. */
+/**
+ * Turns {@code @Valid} and {@link Precognition} failures into Inertia validation responses:
+ * session-flashed redirects for Inertia visits, {@code 422} JSON for {@code useHttp} clients, and
+ * filtered {@code 422}/{@code 204} responses for Precognition live validation.
+ */
 class InertiaValidationExceptionResolver implements HandlerExceptionResolver {
 
     private final InertiaEngine engine;
@@ -33,15 +38,26 @@ class InertiaValidationExceptionResolver implements HandlerExceptionResolver {
     @Override
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response,
                                          Object handler, Exception exception) {
-        if (!new ServletInertiaRequest(request).isInertia()) {
+        if (exception instanceof Precognition.PrecognitionSuccessException) {
+            return write(engine.precognitionSuccess(), response);
+        }
+        InertiaRequest inertia = new ServletInertiaRequest(request);
+        if (exception instanceof Precognition.ValidationFailedException failed) {
+            return write(engine.validationErrors(failed.errors, inertia), response);
+        }
+        if (!inertia.isInertia() && !inertia.isPrecognition() && !inertia.wantsJson()) {
             return null;
         }
         Map<String, List<String>> errors = errors(exception);
         if (errors == null) {
             return null;
         }
+        return write(engine.validationErrors(errors, inertia), response);
+    }
+
+    private static ModelAndView write(InertiaReply reply, HttpServletResponse response) {
         try {
-            InertiaServlets.send(engine, Inertia.back().errors(errors), request, response);
+            InertiaServlets.write(reply, response);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

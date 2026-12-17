@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import static com.azayr.inertia.spring.test.InertiaMockMvc.inertia;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.page;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.partialReload;
+import static com.azayr.inertia.spring.test.InertiaMockMvc.precognition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
@@ -36,6 +37,9 @@ class InertiaStarterTest {
 
     @Autowired
     AssetProvider assets;
+
+    @Autowired
+    TestApplication.Pages pages;
 
     private MockHttpServletRequestBuilder visit(MockHttpServletRequestBuilder request) {
         return request.with(inertia(assets.version())).header("Referer", "http://localhost/form")
@@ -115,6 +119,95 @@ class InertiaStarterTest {
     void otherClientsGetBadRequest() throws Exception {
         mvc.perform(json("/valid", "{\"title\":\"\"}").header("X-XSRF-TOKEN", "t")
                 .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t"))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void useHttpGets422JsonValidationErrors() throws Exception {
+        for (String uri : new String[]{"/valid", "/manual"}) {
+            mvc.perform(json(uri, "{\"title\":\"\",\"items\":[{\"name\":\"a\"},{\"name\":\"\"}]}")
+                            .accept(MediaType.APPLICATION_JSON)
+                            .header("X-XSRF-TOKEN", "t")
+                            .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                    .andExpect(status().is(422))
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(content().json("""
+                            {"message":"required","errors":{"title":["required"],"items.1.name":["required"]}}"""));
+        }
+
+        // Manual fail() in a @RestController returning a DTO
+        mvc.perform(json("/api/items", "{\"title\":\"taken\"}")
+                        .accept(MediaType.APPLICATION_JSON)
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().is(422))
+                .andExpect(content().json("{\"message\":\"already taken\",\"errors\":{\"title\":[\"already taken\"]}}"));
+
+        // Valid useHttp request reaches the controller normally
+        mvc.perform(json("/api/items", "{\"title\":\"ok\"}")
+                        .accept(MediaType.APPLICATION_JSON)
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"title\":\"ok\"}"));
+    }
+
+    @Test
+    void precognitionLiveValidation() throws Exception {
+        int before = pages.saved.get();
+
+        // @Valid fails on requested field -> 422 with Precognition header, only requested field
+        mvc.perform(json("/precog", "{\"title\":\"\",\"items\":[{\"name\":\"\"}]}")
+                        .with(precognition("title"))
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().is(422))
+                .andExpect(header().string("Precognition", "true"))
+                .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("Precognition")))
+                .andExpect(content().json("{\"message\":\"required\",\"errors\":{\"title\":[\"required\"]}}"));
+
+        // @Valid fails only on untouched field -> 204 Precognition-Success: true
+        mvc.perform(json("/precog", "{\"title\":\"ok\",\"items\":[{\"name\":\"\"}]}")
+                        .with(precognition("title"))
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Precognition", "true"))
+                .andExpect(header().string("Precognition-Success", "true"));
+
+        // Custom check in controller fails -> 422 with Precognition header
+        mvc.perform(json("/precog", "{\"title\":\"taken\"}")
+                        .with(precognition("title"))
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().is(422))
+                .andExpect(header().string("Precognition", "true"))
+                .andExpect(content().json("{\"message\":\"already taken\",\"errors\":{\"title\":[\"already taken\"]}}"));
+
+        // Valid input -> precognition.finish() returns 204 without running side effects
+        mvc.perform(json("/precog", "{\"title\":\"ok\"}")
+                        .with(precognition())
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Precognition", "true"))
+                .andExpect(header().string("Precognition-Success", "true"));
+        assertThat(pages.saved.get()).isEqualTo(before);
+
+        // Normal Inertia submission runs side effects
+        mvc.perform(visit(json("/precog", "{\"title\":\"ok\"}")))
+                .andExpect(status().isFound());
+        assertThat(pages.saved.get()).isEqualTo(before + 1);
+
+        // Pure @Valid controller (no Precognition parameter) automatically short-circuits with 204
+        int validBefore = pages.validSaved.get();
+        mvc.perform(json("/valid", "{\"title\":\"ok\"}")
+                        .with(precognition())
+                        .header("X-XSRF-TOKEN", "t")
+                        .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Precognition", "true"))
+                .andExpect(header().string("Precognition-Success", "true"));
+        assertThat(pages.validSaved.get()).isEqualTo(validBefore);
     }
 
     @Test
