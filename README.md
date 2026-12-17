@@ -350,9 +350,14 @@ tests, so that they run without a frontend build.
 | `inertia.vite.react-refresh` | by entry extension | Set up React Fast Refresh |
 | `inertia.ssr.enabled` | `false` | Render full page loads on the server |
 | `inertia.ssr.url` | `http://127.0.0.1:13714/render` | SSR server |
+| `inertia.ssr.health-url` | `/health` next to `url` | Health endpoint checked by Actuator |
 | `inertia.ssr.timeout` | `3s` | |
 | `inertia.ssr.except` | | Path patterns to leave to the browser, such as `/admin/**` |
 | `inertia.ssr.throw-on-error` | `false` | Fail the request when rendering fails |
+| `inertia.ssr.fallback-head` | | Fallback `{{ inertiaHead }}` HTML when SSR is skipped or fails |
+| `inertia.ssr.headers.*` | | Extra HTTP headers sent with SSR requests |
+| `inertia.ssr.retries` | `0` | Retries on transient SSR failures |
+| `inertia.ssr.retry-delay` | `100ms` | Delay between SSR retries |
 | `inertia.ssr.process.enabled` | `false` | Run the SSR server as a child process |
 | `inertia.ssr.process.command` | `node` | |
 | `inertia.ssr.process.entry` | `build/ssr/main.js` | |
@@ -536,18 +541,18 @@ unless it names one.
 - [x] Fallback to the browser when rendering fails, or an error if you prefer
 - [x] Turning it off for one page or for some paths
 - [x] Running the Node server as a child process, with restarts (Spring Boot and Ktor settings)
-- [ ] Fallback `<head>` content when a page is not rendered on the server
-- [ ] Head tags managed by the server (`serverHead`)
-- [ ] Health check of the SSR server, such as a Spring Boot Actuator indicator
-- [ ] Application event when rendering fails (it is only logged)
-- [ ] Custom headers or retries for SSR requests
+- [x] Fallback `<head>` content when a page is not rendered on the server
+- [x] Head tags managed by the server (`serverHead`)
+- [x] Health check of the SSR server, such as a Spring Boot Actuator indicator
+- [x] Application event when rendering fails (`InertiaSsrFailureEvent` in Spring Boot, `onError` in core and Ktor)
+- [x] Custom headers or retries for SSR requests
 
 **Testing and tooling**
 
 - [x] Request and page assertions for MockMvc (Spring Boot)
-- [ ] Testing helpers for Ktor and Servlet
-- [ ] Helpers that reload the page or load its deferred props from an assertion
-- [ ] Assertions on the flash data of a redirect
+- [x] Testing helpers for Ktor and Servlet
+- [x] Helpers that reload the page or load its deferred props from an assertion
+- [x] Assertions on the flash data of a redirect
 - [ ] Inertia DevTools
 
 Features of the client packages, such as `Link`, `useForm`, prefetching, polling, optimistic updates and view

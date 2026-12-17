@@ -374,4 +374,28 @@ class InertiaPluginTest {
             assertThat(saved).isEqualTo(1)
         }
     }
+
+    @Test
+    fun `test helpers assert page, reload and load deferred props`() = app { client ->
+        client.get("/props") { inertia() }.assertInertia(client) {
+            component("Props")
+            url("/props")
+            prop("now", 1)
+            missingProp("stats")
+            deferred("default", "stats")
+            noErrors()
+            loadDeferredProps {
+                prop("stats", 42)
+                missingProp("now")
+            }
+            reloadOnly("now") {
+                prop("now", 1)
+                missingProp("stats")
+            }
+            reload {
+                component("Props")
+                prop("now", 1)
+            }
+        }
+    }
 }

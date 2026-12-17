@@ -2,6 +2,7 @@ package com.azayr.inertia.ssr.graaljs;
 
 import com.azayr.inertia.InertiaRequest;
 import com.azayr.inertia.JsonCodec;
+import com.azayr.inertia.ssr.SsrErrorListener;
 import com.azayr.inertia.ssr.SsrException;
 import com.azayr.inertia.ssr.SsrGateway;
 import com.azayr.inertia.ssr.SsrMarkup;
@@ -161,6 +162,7 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
     private final JsonCodec json;
     private final String renderFunction;
     private final boolean throwOnError;
+    private final SsrErrorListener onError;
     private final Engine engine;
     private final Source shimSource;
     private final Source bundleSource;
@@ -170,6 +172,7 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
         this.json = builder.json;
         this.renderFunction = builder.renderFunction;
         this.throwOnError = builder.throwOnError;
+        this.onError = builder.onError;
         this.engine = Engine.newBuilder("js")
                 .option("engine.WarnInterpreterOnly", "false")
                 .build();
@@ -232,6 +235,9 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
             Thread.currentThread().interrupt();
             return Optional.empty();
         } catch (RuntimeException e) {
+            if (onError != null) {
+                onError.onError(request, e);
+            }
             if (throwOnError) {
                 throw e instanceof SsrException se ? se : new SsrException("Inertia GraalJS SSR failed", e);
             }
@@ -295,6 +301,7 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
         private int poolSize = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors()));
         private String renderFunction = DEFAULT_RENDER_FUNCTION;
         private boolean throwOnError;
+        private SsrErrorListener onError;
 
         private Builder(JsonCodec json) {
             this.json = Objects.requireNonNull(json, "json");
@@ -364,6 +371,12 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
         /** When true, render failures throw {@link SsrException} instead of falling back to the client. */
         public Builder throwOnError(boolean throwOnError) {
             this.throwOnError = throwOnError;
+            return this;
+        }
+
+        /** Listener notified when rendering fails. */
+        public Builder onError(SsrErrorListener onError) {
+            this.onError = onError;
             return this;
         }
 

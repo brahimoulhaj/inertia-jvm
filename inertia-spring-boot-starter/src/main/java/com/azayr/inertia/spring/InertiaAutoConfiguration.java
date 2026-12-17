@@ -22,8 +22,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -72,12 +76,27 @@ public class InertiaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "inertia.ssr.graal", name = "enabled", havingValue = "false", matchIfMissing = true)
-    SsrGateway inertiaSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties) {
+    SsrGateway inertiaSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties,
+                                 ApplicationEventPublisher events) {
         InertiaProperties.Ssr ssr = properties.ssr();
         if (!ssr.enabled()) {
             return SsrGateway.disabled();
         }
-        return withExcept(new HttpSsrGateway(json, assets, ssr.url(), ssr.timeout(), ssr.throwOnError()), ssr.except());
+        return withExcept(httpSsrGateway(json, assets, ssr, events), ssr.except());
+    }
+
+    static HttpSsrGateway httpSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties.Ssr ssr,
+                                         ApplicationEventPublisher events) {
+        return HttpSsrGateway.builder(json, assets)
+                .url(ssr.url())
+                .healthUrl(ssr.healthUrl())
+                .timeout(ssr.timeout())
+                .throwOnError(ssr.throwOnError())
+                .headers(ssr.headers())
+                .retries(ssr.retries())
+                .retryDelay(ssr.retryDelay())
+                .onError((request, error) -> events.publishEvent(new InertiaSsrFailureEvent(request, error)))
+                .build();
     }
 
     static SsrGateway withExcept(SsrGateway delegate, List<String> patterns) {
@@ -113,6 +132,7 @@ public class InertiaAutoConfiguration {
         InertiaEngine.Builder builder = InertiaEngine.builder(json, rootView)
                 .assets(assets)
                 .ssr(ssr)
+                .fallbackHead(properties.ssr().fallbackHead())
                 .encryptHistory(properties.encryptHistory())
                 .preserveBigIntegers(properties.preserveBigIntegers())
                 .allErrors(properties.allErrors());
@@ -153,8 +173,8 @@ public class InertiaAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(SsrGateway.class)
-        SsrGateway inertiaGraalSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties)
-                throws IOException {
+        SsrGateway inertiaGraalSsrGateway(JsonCodec json, AssetProvider assets, InertiaProperties properties,
+                                          ApplicationEventPublisher events) throws IOException {
             InertiaProperties.Ssr ssr = properties.ssr();
             InertiaProperties.Graal graal = ssr.graal();
             if (!graal.bundle().exists()) {
@@ -165,14 +185,28 @@ public class InertiaAutoConfiguration {
                     .bundleSource(graal.bundle().getContentAsString(StandardCharsets.UTF_8))
                     .poolSize(graal.poolSize())
                     .throwOnError(ssr.throwOnError())
+                    .onError((request, error) -> events.publishEvent(new InertiaSsrFailureEvent(request, error)))
                     .build();
-            HttpSsrGateway devGateway = new HttpSsrGateway(json, assets, ssr.url(), ssr.timeout(), ssr.throwOnError());
+            HttpSsrGateway devGateway = httpSsrGateway(json, assets, ssr, events);
             SsrGateway routed = withExcept(
                     (request, pageJson) -> assets.devServerUrl().isPresent()
                             ? devGateway.render(request, pageJson)
                             : graalGateway.render(request, pageJson),
                     ssr.except());
             return new ManagedSsrGateway(routed, graalGateway::close);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({HealthIndicator.class, ConditionalOnEnabledHealthIndicator.class})
+    @ConditionalOnEnabledHealthIndicator("inertiaSsr")
+    @ConditionalOnProperty(prefix = "inertia.ssr", name = "enabled", havingValue = "true")
+    static class SsrHealthConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(name = "inertiaSsrHealthIndicator")
+        HealthIndicator inertiaSsrHealthIndicator(SsrGateway ssr) {
+            return () -> ssr.isHealthy() ? Health.up().build() : Health.down().build();
         }
     }
 
@@ -189,6 +223,11 @@ public class InertiaAutoConfiguration {
         @Override
         public Optional<SsrMarkup> render(com.azayr.inertia.InertiaRequest request, String pageJson) {
             return delegate.render(request, pageJson);
+        }
+
+        @Override
+        public boolean isHealthy() {
+            return delegate.isHealthy();
         }
 
         @Override

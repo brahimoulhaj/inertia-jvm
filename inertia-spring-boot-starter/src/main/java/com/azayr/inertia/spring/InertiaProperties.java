@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Settings of the Inertia adapter.
@@ -49,16 +50,26 @@ public record InertiaProperties(
      *
      * @param enabled      whether to render full page loads on the server
      * @param url          render endpoint of the SSR server; the Vite dev server is used while it runs
+     * @param healthUrl    health endpoint of the SSR server; defaults to {@code /health} next to {@code url}
      * @param timeout      how long to wait for a rendered page
      * @param except       path patterns to leave to the client, such as /admin/**
      * @param throwOnError whether a failed render fails the request, instead of leaving it to the client
+     * @param fallbackHead HTML placed in {@code {{ inertiaHead }}} when SSR is skipped or fails
+     * @param headers      extra HTTP headers sent with SSR requests
+     * @param retries      number of retries for transient SSR failures
+     * @param retryDelay   delay between retries
      */
     public record Ssr(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("http://127.0.0.1:13714/render") String url,
+            String healthUrl,
             @DefaultValue("3s") Duration timeout,
             @DefaultValue List<String> except,
             @DefaultValue("false") boolean throwOnError,
+            @DefaultValue("") String fallbackHead,
+            @DefaultValue Map<String, String> headers,
+            @DefaultValue("0") int retries,
+            @DefaultValue("100ms") Duration retryDelay,
             @DefaultValue Process process,
             @DefaultValue Graal graal) {
     }

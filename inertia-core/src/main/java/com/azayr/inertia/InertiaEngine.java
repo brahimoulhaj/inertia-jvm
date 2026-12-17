@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The protocol, independent of any web framework: turns a controller's {@link InertiaResult} into
@@ -29,11 +30,14 @@ public final class InertiaEngine {
     private static final String PRESERVE_FRAGMENT = "inertia.preserveFragment";
 
     private static final Set<String> SEE_OTHER_METHODS = Set.of("PUT", "PATCH", "DELETE", "QUERY");
+    private static final Pattern HAS_DATA_INERTIA = Pattern.compile("\\sdata-inertia(=|\\s|>)");
+    private static final Pattern OPEN_TAG = Pattern.compile("^<([a-zA-Z][^\\s/>]*)");
 
     private final JsonCodec json;
     private final RootView rootView;
     private final AssetProvider assets;
     private final SsrGateway ssr;
+    private final String fallbackHead;
     private final List<InertiaSharedProps> sharedProps;
     private final boolean encryptHistory;
     private final boolean preserveBigIntegers;
@@ -44,6 +48,7 @@ public final class InertiaEngine {
         this.rootView = builder.rootView;
         this.assets = builder.assets;
         this.ssr = builder.ssr;
+        this.fallbackHead = builder.fallbackHead;
         this.sharedProps = List.copyOf(builder.sharedProps);
         this.encryptHistory = builder.encryptHistory;
         this.preserveBigIntegers = builder.preserveBigIntegers;
@@ -200,13 +205,32 @@ public final class InertiaEngine {
 
         Optional<SsrMarkup> markup = response.ssr ? ssr.render(request, pageJson) : Optional.empty();
         String html = rootView.render(new RootView.Context(
-                markup.map(SsrMarkup::head).orElse(""),
+                markup.map(SsrMarkup::head).orElseGet(() -> fallbackHead(response)),
                 markup.map(SsrMarkup::body).orElseGet(() -> clientBody(pageJson)),
                 assets.tags(request.contextPath()),
                 response.viewData,
                 request));
         headers.put("Content-Type", "text/html;charset=UTF-8");
         return new InertiaReply(response.status, headers, html);
+    }
+
+    private String fallbackHead(InertiaResponse response) {
+        if (!response.head.isEmpty()) {
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < response.head.size(); i++) {
+                if (i > 0) {
+                    out.append('\n');
+                }
+                String tag = response.head.get(i);
+                if (HAS_DATA_INERTIA.matcher(tag).find()) {
+                    out.append(tag);
+                } else {
+                    out.append(OPEN_TAG.matcher(tag).replaceFirst("<$1 data-inertia=\"server-head-" + i + "\""));
+                }
+            }
+            return out.toString();
+        }
+        return response.fallbackHead != null ? response.fallbackHead : fallbackHead;
     }
 
     private static String clientBody(String pageJson) {
@@ -222,6 +246,10 @@ public final class InertiaEngine {
         Map<String, Object> shared = new LinkedHashMap<>();
         Map<String, Object> errors = errors(take(session, ERRORS), request.header(InertiaHeaders.ERROR_BAG));
         shared.put("errors", Inertia.always(() -> errors));
+        if (!response.head.isEmpty()) {
+            List<String> headTags = List.copyOf(response.head);
+            shared.put("head", Inertia.always(() -> headTags));
+        }
         for (InertiaSharedProps provider : sharedProps) {
             Map<String, ?> props = provider.share(request);
             if (props != null) {
@@ -374,6 +402,7 @@ public final class InertiaEngine {
         private final RootView rootView;
         private AssetProvider assets = AssetProvider.none();
         private SsrGateway ssr = SsrGateway.disabled();
+        private String fallbackHead = "";
         private final List<InertiaSharedProps> sharedProps = new ArrayList<>();
         private boolean encryptHistory;
         private boolean preserveBigIntegers;
@@ -391,6 +420,12 @@ public final class InertiaEngine {
 
         public Builder ssr(SsrGateway ssr) {
             this.ssr = Objects.requireNonNull(ssr);
+            return this;
+        }
+
+        /** Fallback {@code {{ inertiaHead }}} HTML when a page is not rendered on the server. */
+        public Builder fallbackHead(String fallbackHead) {
+            this.fallbackHead = Objects.requireNonNull(fallbackHead, "fallbackHead");
             return this;
         }
 

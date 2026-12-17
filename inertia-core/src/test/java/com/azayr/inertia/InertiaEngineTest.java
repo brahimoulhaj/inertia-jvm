@@ -336,6 +336,90 @@ class InertiaEngineTest {
                 .containsEntry(InertiaHeaders.PRECOGNITION_SUCCESS, "true");
     }
 
+    @Test
+    void fallbackHeadAndServerHead() {
+        InertiaEngine engine = engine().fallbackHead("<title>Default</title>").build();
+
+        // Fallback head used when SSR is not active
+        assertThat(engine.respond(Inertia.render("P"), get("/")).body())
+                .startsWith("<title></title><title>Default</title><body>");
+        assertThat(engine.respond(Inertia.render("P").fallbackHead("<title>Custom</title>"), get("/")).body())
+                .startsWith("<title></title><title>Custom</title><body>");
+
+        // serverHead: sent in props.head on JSON visits and rendered with data-inertia on full HTML loads
+        InertiaResponse response = Inertia.render("P")
+                .title("Users & Roles")
+                .meta("description", "All \"users\"");
+        InertiaReply html = engine.respond(response, get("/users"));
+        assertThat(html.body()).contains(
+                "<title data-inertia=\"server-head-0\">Users &amp; Roles</title>\n"
+                        + "<meta data-inertia=\"server-head-1\" name=\"description\" content=\"All &quot;users&quot;\">");
+
+        InertiaReply jsonReply = engine.respond(response, inertia("GET", "/users"));
+        assertThat(((Map<?, ?>) page(jsonReply).get("props")).get("head")).isEqualTo(List.of(
+                "<title>Users &amp; Roles</title>",
+                "<meta name=\"description\" content=\"All &quot;users&quot;\">"));
+    }
+
+    @Test
+    void ssrCustomHeadersRetriesHealthAndErrorListener() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> seenHeader = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean healthy = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicReference<Throwable> capturedError = new java.util.concurrent.atomic.AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/render", exchange -> {
+            seenHeader.set(exchange.getRequestHeaders().getFirst("X-Ssr-Token"));
+            exchange.getRequestBody().readAllBytes();
+            int n = attempts.incrementAndGet();
+            if (n == 1) {
+                byte[] err = "{\"error\":\"transient\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(503, err.length);
+                exchange.getResponseBody().write(err);
+            } else {
+                byte[] ok = "{\"head\":[\"<title>OK</title>\"],\"body\":\"<div>ok</div>\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, ok.length);
+                exchange.getResponseBody().write(ok);
+            }
+            exchange.close();
+        });
+        server.createContext("/health", exchange -> {
+            exchange.sendResponseHeaders(healthy.get() ? 200 : 503, -1);
+            exchange.close();
+        });
+        server.start();
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        try {
+            HttpSsrGateway gateway = HttpSsrGateway.builder(json, AssetProvider.none())
+                    .url(base + "/render")
+                    .header("X-Ssr-Token", "secret")
+                    .retries(1)
+                    .retryDelay(Duration.ofMillis(10))
+                    .onError((req, err) -> capturedError.set(err))
+                    .build();
+
+            assertThat(gateway.isHealthy()).isTrue();
+            healthy.set(false);
+            assertThat(gateway.isHealthy()).isFalse();
+
+            // Retries past the first 503 and succeeds on attempt 2, sending custom header
+            InertiaReply reply = engine().ssr(gateway).build().respond(Inertia.render("P"), get("/"));
+            assertThat(reply.body()).contains("<title>OK</title>", "<div>ok</div>");
+            assertThat(attempts.get()).isEqualTo(2);
+            assertThat(seenHeader.get()).isEqualTo("secret");
+            assertThat(capturedError.get()).isNull();
+
+            // When server is stopped, onError listener is notified
+            server.stop(0);
+            assertThat(gateway.isHealthy()).isFalse();
+            engine().ssr(gateway).build().respond(Inertia.render("P"), get("/"));
+            assertThat(capturedError.get()).isNotNull();
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private HttpSsrGateway ssr(String url, boolean throwOnError) {
         return new HttpSsrGateway(json, AssetProvider.none(), url, Duration.ofSeconds(2), throwOnError);
     }

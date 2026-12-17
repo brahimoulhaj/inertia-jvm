@@ -3,6 +3,7 @@ package com.azayr.inertia.servlet;
 import com.azayr.inertia.Inertia;
 import com.azayr.inertia.InertiaEngine;
 import com.azayr.inertia.jackson.JacksonCodec;
+import com.azayr.inertia.servlet.test.InertiaServletTest;
 import com.azayr.inertia.view.HtmlTemplate;
 import com.azayr.inertia.vite.AssetProvider;
 import jakarta.servlet.AsyncContext;
@@ -88,7 +89,7 @@ class InertiaFilterTest {
         protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
             switch (request.getPathInfo()) {
                 case "/page" -> InertiaServlets.send(engine,
-                        Inertia.render("Page", Map.of("text", "é")), request, response);
+                        Inertia.render("Page", Map.of("text", "é", "slow", Inertia.defer(() -> 42))), request, response);
                 case "/save" -> InertiaServlets.send(engine,
                         Inertia.redirect("/page").flash("toast", "saved"), request, response);
                 case "/redirect" -> response.sendRedirect(request.getParameter("to"));
@@ -192,5 +193,21 @@ class InertiaFilterTest {
         assertThat(inertia("GET", "/text").body()).isEqualTo("text");
         assertThat(inertia("GET", "/no-content").statusCode()).isEqualTo(204);
         assertThat(inertia("GET", "/error").statusCode()).isEqualTo(500);
+    }
+
+    @Test
+    void servletTestHelpers() throws Exception {
+        JacksonCodec codec = new JacksonCodec(JsonMapper.builder().build());
+        URI uri = URI.create("http://localhost:" + tomcat.getConnector().getLocalPort() + "/app/page");
+        HttpResponse<String> html = http.send(HttpRequest.newBuilder(uri).GET().build(), HttpResponse.BodyHandlers.ofString());
+        InertiaServletTest.page(http, html, codec)
+                .component("Page")
+                .url("/app/page")
+                .prop("text", "é")
+                .missingProp("slow")
+                .deferred("default", "slow")
+                .noErrors()
+                .loadDeferredProps(deferred -> deferred.prop("slow", 42).missingProp("text"))
+                .reloadOnly(java.util.List.of("text"), reloaded -> reloaded.prop("text", "é").missingProp("slow"));
     }
 }

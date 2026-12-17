@@ -15,8 +15,24 @@ public interface SsrGateway {
         return (request, pageJson) -> Optional.empty();
     }
 
+    /** Checks whether the SSR runtime is reachable and ready to render pages. */
+    default boolean isHealthy() {
+        return true;
+    }
+
     /** A gateway that leaves matching requests to the client. */
     default SsrGateway except(Predicate<InertiaRequest> excluded) {
-        return (request, pageJson) -> excluded.test(request) ? Optional.empty() : render(request, pageJson);
+        SsrGateway self = this;
+        return new SsrGateway() {
+            @Override
+            public Optional<SsrMarkup> render(InertiaRequest request, String pageJson) {
+                return excluded.test(request) ? Optional.empty() : self.render(request, pageJson);
+            }
+
+            @Override
+            public boolean isHealthy() {
+                return self.isHealthy();
+            }
+        };
     }
 }

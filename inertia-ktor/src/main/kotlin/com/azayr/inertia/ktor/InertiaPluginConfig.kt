@@ -1,6 +1,7 @@
 package com.azayr.inertia.ktor
 
 import com.azayr.inertia.InertiaEngine
+import com.azayr.inertia.InertiaRequest
 import com.azayr.inertia.JsonCodec
 import com.azayr.inertia.ssr.HttpSsrGateway
 import com.azayr.inertia.ssr.SsrGateway
@@ -14,6 +15,7 @@ import io.ktor.utils.io.KtorDsl
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
@@ -68,6 +70,7 @@ public class InertiaPluginConfig {
         val builder = InertiaEngine.builder(json, rootView ?: template(classLoader))
             .assets(assets)
             .ssr(ssr.build(json, assets))
+            .fallbackHead(ssr.fallbackHead)
             .encryptHistory(encryptHistory)
             .preserveBigIntegers(preserveBigIntegers)
             .allErrors(allErrors)
@@ -128,11 +131,29 @@ public class InertiaPluginConfig {
         /** Render endpoint of the SSR server. The Vite dev server is used while it runs. */
         public var url: String = "http://127.0.0.1:13714/render"
 
+        /** Health endpoint of the SSR server. Defaults to `/health` next to [url]. */
+        public var healthUrl: String? = null
+
         /** How long to wait for a rendered page. */
         public var timeout: Duration = 3.seconds
 
         /** Whether a failed render fails the request. */
         public var throwOnError: Boolean = false
+
+        /** HTML placed in `{{ inertiaHead }}` when SSR is skipped or fails. */
+        public var fallbackHead: String = ""
+
+        /** Extra HTTP headers sent with SSR requests. */
+        public var headers: Map<String, String> = emptyMap()
+
+        /** Number of retries for transient SSR failures. */
+        public var retries: Int = 0
+
+        /** Delay between retries. */
+        public var retryDelay: Duration = 100.milliseconds
+
+        /** Listener notified when SSR rendering fails. */
+        public var onError: ((InertiaRequest, Throwable) -> Unit)? = null
 
         /** Custom SSR gateway, such as `GraalSsrGateway` from `inertia-ssr-graaljs`. */
         public var gateway: SsrGateway? = null
@@ -149,7 +170,16 @@ public class InertiaPluginConfig {
 
         internal fun build(json: JsonCodec, assets: AssetProvider): SsrGateway =
             if (enabled) {
-                val base = gateway ?: HttpSsrGateway(json, assets, url, timeout.toJavaDuration(), throwOnError)
+                val base = gateway ?: HttpSsrGateway.builder(json, assets)
+                    .url(url)
+                    .healthUrl(healthUrl)
+                    .timeout(timeout.toJavaDuration())
+                    .throwOnError(throwOnError)
+                    .headers(headers)
+                    .retries(retries)
+                    .retryDelay(retryDelay.toJavaDuration())
+                    .onError(onError?.let { listener -> { req, err -> listener(req, err) } })
+                    .build()
                 base.except { request -> excluded(checkNotNull(request.unwrap(ApplicationCall::class.java))) }
             } else {
                 SsrGateway.disabled()

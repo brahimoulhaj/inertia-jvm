@@ -3,10 +3,10 @@ title: Testing
 description: Check which page a controller returns, and with which props.
 ---
 
-The helpers on this page are for Spring Boot. There are none for Ktor and Servlet yet, see
-[below](#ktor).
+Request and page assertion helpers are included for Spring Boot (`InertiaMockMvc`), Ktor (`assertInertia`), and Servlet
+(`InertiaServletTest`).
 
-## MockMvc
+## MockMvc (Spring Boot)
 
 The starter supports `@WebMvcTest`. The helpers are static methods of
 `com.azayr.inertia.spring.test.InertiaMockMvc`.
@@ -43,6 +43,29 @@ mvc.perform(get("/users").with(partialReload("Users/Index", "stats")))
         .andExpect(page(page -> page.hasProp("stats").missingProp("users")));
 ```
 
+Or reload and load deferred props directly from a page assertion by passing `MockMvc`:
+
+```java
+MvcResult result = mvc.perform(get("/users").with(inertia())).andReturn();
+page(mvc, result)
+        .component("Users/Index")
+        .missingProp("stats")
+        .loadDeferredProps(deferred -> deferred.prop("stats", 42).missingProp("users"))
+        .reloadOnly(List.of("users"), reloaded -> reloaded.hasProp("users"));
+```
+
+## Redirect flash data
+
+Check flash values directly on a redirect response without performing a second request:
+
+```java
+mvc.perform(post("/users").with(inertia()))
+        .andExpect(status().isFound())
+        .andExpect(flash("message", "User created"));
+```
+
+Use `noFlash()` to assert that no flash data was stored.
+
 ## Precognition
 
 Simulate live validation with `precognition(fields...)`:
@@ -71,19 +94,39 @@ mvc.perform(post("/users").with(precognition("email"))
 
 ## Ktor
 
-Send the `X-Inertia` header and read the JSON:
+Use `inertia()`, `partialReload(...)`, `precognition(...)`, and `assertInertia(client)` from `com.azayr.inertia.ktor`:
 
 ```kotlin
 @Test
 fun listsUsers() = testApplication {
     application { module() }
 
-    val response = client.get("/users") { header("X-Inertia", "true") }
-
-    val page = Json.parseToJsonElement(response.bodyAsText()).jsonObject
-    assertEquals("Users/Index", page["component"]?.jsonPrimitive?.content)
+    val response = client.get("/users") { inertia() }
+    response.assertInertia(client) {
+        component("Users/Index")
+        prop("users.0.name", "Ada")
+        missingProp("stats")
+        loadDeferredProps {
+            prop("stats", 42)
+        }
+    }
 }
 ```
 
 Set `vite { enabled = false }` in tests. With a built frontend, the adapter answers `409` to a request that does not send
 the current asset version.
+
+## Servlet
+
+Use `InertiaServletTest` from `com.azayr.inertia.servlet.test` with `java.net.http.HttpClient`:
+
+```java
+HttpResponse<String> response = http.send(
+        InertiaServletTest.inertia(HttpRequest.newBuilder(uri), "v1").GET().build(),
+        HttpResponse.BodyHandlers.ofString());
+
+InertiaServletTest.page(http, response, json)
+        .component("Users/Index")
+        .prop("users.0.name", "Ada")
+        .loadDeferredProps(deferred -> deferred.hasProp("stats"));
+```

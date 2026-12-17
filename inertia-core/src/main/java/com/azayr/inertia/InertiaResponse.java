@@ -1,6 +1,8 @@
 package com.azayr.inertia;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -12,6 +14,8 @@ public final class InertiaResponse implements InertiaResult {
     final Map<String, Object> extraProps = new LinkedHashMap<>();
     final Map<String, Object> flash = new LinkedHashMap<>();
     final Map<String, Object> viewData = new LinkedHashMap<>();
+    final List<String> head = new ArrayList<>();
+    String fallbackHead;
     int status = 200;
     Boolean encryptHistory;
     Boolean preserveBigIntegers;
@@ -74,5 +78,42 @@ public final class InertiaResponse implements InertiaResult {
     public InertiaResponse withoutSsr() {
         this.ssr = false;
         return this;
+    }
+
+    /**
+     * Adds server-managed {@code <head>} tags for Inertia v3 {@code serverHead}. Sent in the
+     * {@code head} prop on every visit and rendered into {@code {{ inertiaHead }}} when SSR is not used.
+     */
+    public InertiaResponse head(String... tags) {
+        for (String tag : tags) {
+            if (tag != null && !tag.isBlank()) {
+                head.add(tag.trim());
+            }
+        }
+        return this;
+    }
+
+    /** Adds an HTML-escaped {@code <title>} tag to server-managed {@code <head>} tags. */
+    public InertiaResponse title(String title) {
+        return head("<title>" + escapeHtml(Objects.requireNonNull(title, "title")) + "</title>");
+    }
+
+    /** Adds an HTML-escaped {@code <meta name="..." content="...">} tag to server-managed {@code <head>} tags. */
+    public InertiaResponse meta(String name, String content) {
+        return head("<meta name=\"" + escapeHtml(Objects.requireNonNull(name, "name"))
+                + "\" content=\"" + escapeHtml(Objects.requireNonNull(content, "content")) + "\">");
+    }
+
+    /** Sets fallback {@code {{ inertiaHead }}} HTML when this page is not rendered on the server. */
+    public InertiaResponse fallbackHead(String fallbackHead) {
+        this.fallbackHead = Objects.requireNonNull(fallbackHead, "fallbackHead");
+        return this;
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 }

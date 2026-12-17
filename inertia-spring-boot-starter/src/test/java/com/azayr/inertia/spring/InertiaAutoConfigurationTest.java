@@ -8,9 +8,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.ApplicationListener;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.net.InetAddress;
@@ -114,5 +117,44 @@ class InertiaAutoConfigurationTest {
                     .contains(new SsrMarkup("<title>Graal</title>", "<div>graal-ssr</div>"));
             assertThat(ssr.render(request("/app/admin/users"), "{}")).isEmpty();
         });
+    }
+
+    @Test
+    void ssrHealthIndicatorAndFailureEvent() throws Exception {
+        java.util.List<InertiaSsrFailureEvent> events = new java.util.ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/render", exchange -> {
+            byte[] err = "{\"error\":\"boom\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(500, err.length);
+            exchange.getResponseBody().write(err);
+            exchange.close();
+        });
+        server.createContext("/health", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        try {
+            web.withBean(ApplicationListener.class,
+                            () -> (ApplicationListener<org.springframework.context.PayloadApplicationEvent<InertiaSsrFailureEvent>>) e -> events.add(e.getPayload()))
+                    .withPropertyValues(
+                            "inertia.ssr.enabled=true",
+                            "inertia.ssr.url=" + base + "/render"
+                    ).run(context -> {
+                        HealthIndicator health = context.getBean("inertiaSsrHealthIndicator", HealthIndicator.class);
+                        assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+
+                        SsrGateway ssr = context.getBean(SsrGateway.class);
+                        assertThat(ssr.render(request("/app/users"), "{}")).isEmpty();
+                        assertThat(events).hasSize(1);
+                        assertThat(events.get(0).error().getMessage()).contains("boom");
+
+                        server.stop(0);
+                        assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);
+                    });
+        } finally {
+            server.stop(0);
+        }
     }
 }

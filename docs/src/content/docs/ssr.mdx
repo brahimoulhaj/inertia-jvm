@@ -232,6 +232,50 @@ ssr {
 
 For a single page, use `Inertia.render(...).withoutSsr()`.
 
+## Server-managed head tags (`serverHead`) and fallback `<head>`
+
+Set `<title>` and `<meta>` tags directly from your controller for Inertia v3's `serverHead` feature:
+
+```java
+return Inertia.render("Users/Index", props)
+        .title("Users")
+        .meta("description", "Team directory");
+```
+
+They are sent in the `head` prop on every visit (for `createInertiaApp({ serverHead: true })`) and rendered into
+`{{ inertiaHead }}` with `data-inertia` attributes whenever SSR is skipped or fails.
+
+You can also configure a default fallback `<head>` snippet when SSR does not run:
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+```properties
+inertia.ssr.fallback-head=<title>Acme</title>
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+ssr {
+    fallbackHead = "<title>Acme</title>"
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Health check, failure events, headers and retries
+
+- **Health check**: When Spring Boot Actuator is on the classpath and `inertia.ssr.enabled=true`, an `inertiaSsr`
+  `HealthIndicator` is auto-configured and checks `inertia.ssr.health-url` (defaulting to `/health` next to
+  `inertia.ssr.url`).
+- **Failure events**: In Spring Boot, SSR failures publish an `InertiaSsrFailureEvent(request, error)` via
+  `ApplicationEventPublisher` (listen with `@EventListener`). In Ktor and `inertia-core`, set `onError`.
+- **Headers & retries**: Configure `inertia.ssr.headers.*`, `inertia.ssr.retries`, and `inertia.ssr.retry-delay` in
+  Spring Boot (or `headers`, `retries`, `retryDelay` in Ktor's `ssr { }` block).
+
 ## Write components that render on the server
 
 `window`, `document` and `localStorage` do not exist in Node. Use them in effects and event handlers, not while

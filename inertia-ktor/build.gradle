@@ -19,6 +19,7 @@ dependencies {
     api "io.ktor:ktor-server-core:$ktorVersion"
     api "io.ktor:ktor-server-sessions:$ktorVersion"
     api "org.jetbrains.kotlinx:kotlinx-serialization-json:$kotlinxSerializationVersion"
+    compileOnly "io.ktor:ktor-client-core:$ktorVersion"
 
     testImplementation "tools.jackson.core:jackson-databind:$jacksonVersion"
     testImplementation "io.ktor:ktor-server-test-host:$ktorVersion"

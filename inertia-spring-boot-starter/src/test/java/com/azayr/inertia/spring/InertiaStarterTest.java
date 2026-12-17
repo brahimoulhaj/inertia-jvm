@@ -12,7 +12,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import static com.azayr.inertia.spring.test.InertiaMockMvc.flash;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.inertia;
+import static com.azayr.inertia.spring.test.InertiaMockMvc.noFlash;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.page;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.partialReload;
 import static com.azayr.inertia.spring.test.InertiaMockMvc.precognition;
@@ -211,10 +213,34 @@ class InertiaStarterTest {
     }
 
     @Test
-    void flash() throws Exception {
+    void flashData() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        mvc.perform(visit(json("/valid", "{\"title\":\"x\"}")).session(session)).andExpect(status().isFound());
-        mvc.perform(visit(get("/page")).session(session)).andExpect(page(p -> p.flash("toast", "saved")));
+        mvc.perform(visit(json("/valid", "{\"title\":\"x\"}")).session(session))
+                .andExpect(status().isFound())
+                .andExpect(flash("toast", "saved"));
+        mvc.perform(visit(get("/page")).session(session))
+                .andExpect(flash("toast", "saved"))
+                .andExpect(page(p -> p.flash("toast", "saved")));
+        mvc.perform(visit(get("/page")).session(session))
+                .andExpect(noFlash());
+        mvc.perform(visit(json("/manual", "{\"title\":\"x\"}")))
+                .andExpect(status().isFound())
+                .andExpect(noFlash());
+    }
+
+    @Test
+    void reloadAndDeferredPropsFromAssertion() throws Exception {
+        MvcResult initial = mvc.perform(visit(get("/page"))).andReturn();
+        page(mvc, initial)
+                .component("Page")
+                .prop("n", 5)
+                .missingProp("slow")
+                .deferred("default", "slow")
+                .loadDeferredProps(deferred -> deferred.prop("slow", 1).missingProp("n"))
+                .loadDeferredProps("default", deferred -> deferred.prop("slow", 1).missingProp("n"))
+                .reloadOnly(java.util.List.of("n"), reloaded -> reloaded.prop("n", 5).missingProp("slow"))
+                .reloadExcept(java.util.List.of("n"), reloaded -> reloaded.missingProp("n").prop("slow", 1))
+                .reload(reloaded -> reloaded.component("Page").prop("n", 5).missingProp("slow"));
     }
 
     @Test
