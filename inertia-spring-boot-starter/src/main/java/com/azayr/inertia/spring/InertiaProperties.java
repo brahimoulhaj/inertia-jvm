@@ -31,7 +31,27 @@ public record InertiaProperties(
         @DefaultValue Pages pages,
         @DefaultValue Vite vite,
         @DefaultValue Ssr ssr,
+        @DefaultValue Live live,
         @DefaultValue Devtools devtools) {
+
+    /**
+     * Live props transport settings.
+     */
+    public record Live(@DefaultValue Sse sse) {
+
+        /**
+         * Opt-in Server-Sent Events (SSE) broker and stream endpoint.
+         *
+         * @param enabled whether to register {@link InertiaSseBroker} and expose the SSE endpoint
+         * @param path    base path of the SSE stream endpoint (receives {@code /{channel}})
+         * @param timeout emitter timeout; {@code 0s} means no timeout
+         */
+        public record Sse(
+                @DefaultValue("false") boolean enabled,
+                @DefaultValue("/_inertia/sse") String path,
+                @DefaultValue("0s") Duration timeout) {
+        }
+    }
 
     /**
      * Inertia DevTools browser extension integration (development only).

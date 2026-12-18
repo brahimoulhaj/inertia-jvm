@@ -57,14 +57,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.5.0'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.5.1'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
@@ -367,6 +367,9 @@ tests, so that they run without a frontend build.
 | `inertia.ssr.process.enabled` | `false` | Run the SSR server as a child process |
 | `inertia.ssr.process.command` | `node` | |
 | `inertia.ssr.process.entry` | `build/ssr/main.js` | |
+| `inertia.live.sse.enabled` | `false` | Register `InertiaSseBroker` and expose `GET /_inertia/sse/{channel}` for live props |
+| `inertia.live.sse.path` | `/_inertia/sse` | Base path of the SSE live-props stream endpoint |
+| `inertia.live.sse.timeout` | `0s` | SSE emitter timeout (`0s` = no timeout) |
 | `inertia.devtools.enabled` | `false` | Enable Inertia DevTools recording and `/_inertia/devtools/entries` Read API (dev only) |
 | `inertia.devtools.max-entries-per-tab` | `50` | Maximum DevTools entries kept per browser tab |
 | `inertia.devtools.ttl` | `30m` | How long DevTools entries are retained |
@@ -380,7 +383,7 @@ Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `S
 ## Ktor
 
 ```kotlin
-implementation("com.azayr.inertia:inertia-ktor:0.5.0")
+implementation("com.azayr.inertia:inertia-ktor:0.5.1")
 ```
 
 ```kotlin

@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -130,6 +131,20 @@ public class InertiaAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "inertia.live.sse", name = "enabled", havingValue = "true")
+    InertiaSseBroker inertiaSseBroker(InertiaProperties properties) {
+        return new InertiaSseBroker(properties.live().sse().timeout());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "inertia.live.sse", name = "enabled", havingValue = "true")
+    InertiaSseController inertiaSseController(InertiaSseBroker broker) {
+        return new InertiaSseController(broker);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "inertia.devtools", name = "enabled", havingValue = "true")
     InertiaDevTools inertiaDevTools(InertiaProperties properties) {
         InertiaProperties.Devtools devtools = properties.devtools();
@@ -214,9 +229,24 @@ public class InertiaAutoConfiguration {
                     .build();
             HttpSsrGateway devGateway = httpSsrGateway(json, assets, ssr, events);
             SsrGateway routed = withExcept(
-                    (request, pageJson) -> assets.devServerUrl().isPresent()
-                            ? devGateway.render(request, pageJson)
-                            : graalGateway.render(request, pageJson),
+                    new SsrGateway() {
+                        @Override
+                        public Optional<SsrMarkup> render(com.azayr.inertia.InertiaRequest request, String pageJson) {
+                            return assets.devServerUrl().isPresent()
+                                    ? devGateway.render(request, pageJson)
+                                    : graalGateway.render(request, pageJson);
+                        }
+
+                        @Override
+                        public boolean isHealthy() {
+                            return assets.devServerUrl().isPresent() ? devGateway.isHealthy() : graalGateway.isHealthy();
+                        }
+
+                        @Override
+                        public java.util.Map<String, Object> healthDetails() {
+                            return assets.devServerUrl().isPresent() ? devGateway.healthDetails() : graalGateway.healthDetails();
+                        }
+                    },
                     ssr.except());
             return new ManagedSsrGateway(routed, graalGateway::close);
         }
@@ -225,13 +255,16 @@ public class InertiaAutoConfiguration {
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({HealthIndicator.class, ConditionalOnEnabledHealthIndicator.class})
     @ConditionalOnEnabledHealthIndicator("inertiaSsr")
-    @ConditionalOnProperty(prefix = "inertia.ssr", name = "enabled", havingValue = "true")
+    @ConditionalOnExpression("${inertia.ssr.enabled:false} or ${inertia.ssr.graal.enabled:false}")
     static class SsrHealthConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(name = "inertiaSsrHealthIndicator")
         HealthIndicator inertiaSsrHealthIndicator(SsrGateway ssr) {
-            return () -> ssr.isHealthy() ? Health.up().build() : Health.down().build();
+            return () -> {
+                Health.Builder builder = ssr.isHealthy() ? Health.up() : Health.down();
+                return builder.withDetails(ssr.healthDetails()).build();
+            };
         }
     }
 
@@ -253,6 +286,11 @@ public class InertiaAutoConfiguration {
         @Override
         public boolean isHealthy() {
             return delegate.isHealthy();
+        }
+
+        @Override
+        public java.util.Map<String, Object> healthDetails() {
+            return delegate.healthDetails();
         }
 
         @Override

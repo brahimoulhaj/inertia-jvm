@@ -146,70 +146,26 @@ Pass `payload` to your SSE, WebSocket/STOMP, or Pusher publisher, or call `.toJs
 string directly. Use `Inertia.broadcast()` (without an event name) when your transport already carries the event name
 out-of-band.
 
-### Transport example: SSE in Spring Boot (zero extra infrastructure)
+### Built-in SSE transport (Spring Boot)
 
-Inertia v3 is transport-agnostic—pick **SSE**, **WebSocket/STOMP**, **Pusher/Reverb**, or **RabbitMQ** by wiring a small
-`live` adapter in `createInertiaApp`. Server-Sent Events (`SseEmitter` + `EventSource`) require no extra broker:
+In Spring Boot, turn on the opt-in SSE broker to get `InertiaSseBroker` and `GET /_inertia/sse/{channel}` with zero
+boilerplate:
 
-1. **Declare the live prop and broadcast updates on writes:**
+```properties
+inertia.live.sse.enabled=true
+```
+
+1. **Declare the live prop and publish updates through `InertiaSseBroker`:**
 
 ```java
 // In your GET handler:
 "totalCount", Inertia.live(articles::count, "articles", Prop.ChannelType.PUBLIC, "ArticlePublished")
 
 // After saving a new article:
-liveSseBroker.publish(
-        "articles",
-        "ArticlePublished",
-        Inertia.broadcast("ArticlePublished")
-                .prop("totalCount", articles.count())
-                .toMap());
+sseBroker.publish("articles", "ArticlePublished", Map.of("totalCount", articles.count()));
 ```
 
-2. **Add an SSE broker and stream endpoint:**
-
-```java
-@Component
-public class LiveSseBroker {
-
-    private final Map<String, List<SseEmitter>> channels = new ConcurrentHashMap<>();
-
-    public SseEmitter subscribe(String channel) {
-        SseEmitter emitter = new SseEmitter(0L);
-        List<SseEmitter> subscribers = channels.computeIfAbsent(channel, k -> new CopyOnWriteArrayList<>());
-        subscribers.add(emitter);
-        Runnable cleanup = () -> subscribers.remove(emitter);
-        emitter.onCompletion(cleanup);
-        emitter.onTimeout(cleanup);
-        emitter.onError(e -> cleanup.run());
-        return emitter;
-    }
-
-    public void publish(String channel, String event, Object payload) {
-        for (SseEmitter emitter : channels.getOrDefault(channel, List.of())) {
-            try {
-                emitter.send(SseEmitter.event().name(event).data(payload));
-            } catch (IOException | IllegalStateException e) {
-                channels.getOrDefault(channel, List.of()).remove(emitter);
-            }
-        }
-    }
-}
-
-@RestController
-@RequiredArgsConstructor
-class LiveSseController {
-
-    private final LiveSseBroker broker;
-
-    @GetMapping(path = "/sse/{channel}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter stream(@PathVariable String channel) {
-        return broker.subscribe(channel);
-    }
-}
-```
-
-3. **Connect `EventSource` in `main.tsx` (or `main.ts`):**
+2. **Connect `EventSource` in `main.tsx` (or `main.ts`):**
 
 ```ts title="src/main/frontend/main.tsx"
 import { createInertiaApp } from '@inertiajs/react'
@@ -217,7 +173,7 @@ import { createInertiaApp } from '@inertiajs/react'
 void createInertiaApp({
     live: {
         subscribe(channel, event, callback) {
-            const es = new EventSource(`/sse/${encodeURIComponent(channel.name)}`)
+            const es = new EventSource(`/_inertia/sse/${encodeURIComponent(channel.name)}`)
             const listener = (message: MessageEvent) => {
                 try {
                     callback(JSON.parse(message.data))

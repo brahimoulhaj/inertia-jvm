@@ -27,6 +27,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -163,16 +165,21 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
     private final String renderFunction;
     private final boolean throwOnError;
     private final SsrErrorListener onError;
+    private final int poolSize;
     private final Engine engine;
     private final Source shimSource;
     private final Source bundleSource;
     private final BlockingQueue<Context> pool;
+    private final AtomicLong renders = new AtomicLong();
+    private final AtomicLong errors = new AtomicLong();
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     private GraalSsrGateway(Builder builder) {
         this.json = builder.json;
         this.renderFunction = builder.renderFunction;
         this.throwOnError = builder.throwOnError;
         this.onError = builder.onError;
+        this.poolSize = builder.poolSize;
         this.engine = Engine.newBuilder("js")
                 .option("engine.WarnInterpreterOnly", "false")
                 .build();
@@ -230,11 +237,13 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
             } else {
                 head = "";
             }
+            renders.incrementAndGet();
             return Optional.of(new SsrMarkup(head, body));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Optional.empty();
         } catch (RuntimeException e) {
+            errors.incrementAndGet();
             if (onError != null) {
                 onError.onError(request, e);
             }
@@ -283,13 +292,50 @@ public final class GraalSsrGateway implements SsrGateway, AutoCloseable {
                 "Expected SSR render function to return a JSON string or Promise, got: " + outcome.getMetaSimpleName());
     }
 
+    /** Configured number of pooled GraalJS contexts. */
+    public int poolSize() {
+        return poolSize;
+    }
+
+    /** Number of idle GraalJS contexts currently available in the pool. */
+    public int availableContexts() {
+        return pool.size();
+    }
+
+    /** Total number of pages rendered successfully. */
+    public long renderCount() {
+        return renders.get();
+    }
+
+    /** Total number of failed render attempts. */
+    public long errorCount() {
+        return errors.get();
+    }
+
+    @Override
+    public boolean isHealthy() {
+        return !closed.get();
+    }
+
+    @Override
+    public Map<String, Object> healthDetails() {
+        return Map.of(
+                "engine", "graaljs",
+                "poolSize", poolSize,
+                "availableContexts", pool.size(),
+                "renders", renders.get(),
+                "errors", errors.get());
+    }
+
     @Override
     public void close() {
-        Context ctx;
-        while ((ctx = pool.poll()) != null) {
-            ctx.close(true);
+        if (closed.compareAndSet(false, true)) {
+            Context ctx;
+            while ((ctx = pool.poll()) != null) {
+                ctx.close(true);
+            }
+            engine.close(true);
         }
-        engine.close(true);
     }
 
     /** Configures a {@link GraalSsrGateway}. */

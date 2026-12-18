@@ -2,6 +2,7 @@ package com.azayr.inertia.ssr;
 
 import com.azayr.inertia.InertiaRequest;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -20,6 +21,11 @@ public interface SsrGateway {
         return true;
     }
 
+    /** Optional diagnostic metrics for health checks (such as GraalJS pool stats). */
+    default Map<String, Object> healthDetails() {
+        return Map.of();
+    }
+
     /** A gateway that leaves matching requests to the client. */
     default SsrGateway except(Predicate<InertiaRequest> excluded) {
         SsrGateway self = this;
@@ -32,6 +38,11 @@ public interface SsrGateway {
             @Override
             public boolean isHealthy() {
                 return self.isHealthy();
+            }
+
+            @Override
+            public Map<String, Object> healthDetails() {
+                return self.healthDetails();
             }
         };
     }

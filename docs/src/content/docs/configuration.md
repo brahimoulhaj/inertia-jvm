@@ -41,6 +41,9 @@ Set these in `application.properties` or `application.yaml`.
 | `inertia.ssr.graal.enabled` | `false` | Render pages in-process on the JVM with `inertia-ssr-graaljs` |
 | `inertia.ssr.graal.bundle` | `classpath:/ssr/ssr-bundle.js` | Self-contained GraalJS SSR bundle |
 | `inertia.ssr.graal.pool-size` | `2` | Number of pooled GraalJS contexts |
+| `inertia.live.sse.enabled` | `false` | Register `InertiaSseBroker` and expose the SSE live-props stream endpoint |
+| `inertia.live.sse.path` | `/_inertia/sse` | Base path for the SSE stream endpoint (`/{channel}`) |
+| `inertia.live.sse.timeout` | `0s` | SSE emitter timeout (`0s` = no timeout) |
 | `inertia.devtools.enabled` | `false` | Enable Inertia DevTools recording and Read API (dev only) |
 | `inertia.devtools.max-entries-per-tab` | `50` | Maximum DevTools entries kept per browser tab |
 | `inertia.devtools.ttl` | `30m` | How long DevTools entries are retained |

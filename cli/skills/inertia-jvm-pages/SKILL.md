@@ -56,14 +56,13 @@ controller is the page's only data source, so page data travels as props instead
 
 ## Live props with SSE
 
-Inertia v3 live props are transport-agnostic. For zero-dependency real-time updates in Spring Boot, use SSE:
+Inertia v3 live props are transport-agnostic. For zero-dependency real-time updates in Spring Boot, enable the built-in SSE broker:
 
 1. Wrap the prop in `Inertia.live(supplier, "articles", Prop.ChannelType.PUBLIC, "ArticlePublished")`.
-2. Add a `LiveSseBroker` (`ConcurrentHashMap<String, CopyOnWriteArrayList<SseEmitter>>`) and a `GET /sse/{channel}`
-   endpoint returning `SseEmitter` (`produces = MediaType.TEXT_EVENT_STREAM_VALUE`).
-3. On writes, broadcast the new prop value with `Inertia.broadcast("ArticlePublished").prop("totalCount", value).toMap()`
-   via `SseEmitter.event().name("ArticlePublished").data(payload)` (updates clients directly with no extra HTTP reload).
-4. Wire `EventSource` in `main.tsx`: `createInertiaApp({ live: { subscribe(channel, event, cb) { ... } } })`.
+2. Set `inertia.live.sse.enabled=true` in `application.properties` (registers `InertiaSseBroker` and `GET /_inertia/sse/{channel}`).
+3. Inject `InertiaSseBroker` and call `sse.publish("articles", "ArticlePublished", Map.of("totalCount", value))` on writes
+   (or pass an `Inertia.broadcast(...)` payload — updates clients directly with no extra HTTP reload).
+4. Wire `EventSource` to `/_inertia/sse/${channel}` in `main.tsx`: `createInertiaApp({ live: { subscribe(channel, event, cb) { ... } } })`.
    For STOMP/WebSockets, implement `subscribeToChannel(channel, cb)` instead (`Inertia.broadcast(event)` sets
    `__inertia.event` automatically).
 

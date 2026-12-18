@@ -116,6 +116,14 @@ class InertiaAutoConfigurationTest {
             assertThat(ssr.render(request("/app/users"), "{}"))
                     .contains(new SsrMarkup("<title>Graal</title>", "<div>graal-ssr</div>"));
             assertThat(ssr.render(request("/app/admin/users"), "{}")).isEmpty();
+
+            HealthIndicator health = context.getBean("inertiaSsrHealthIndicator", HealthIndicator.class);
+            var h = health.health();
+            assertThat(h.getStatus()).isEqualTo(Status.UP);
+            assertThat(h.getDetails()).containsEntry("engine", "graaljs")
+                    .containsEntry("poolSize", 1)
+                    .containsEntry("renders", 1L)
+                    .containsEntry("errors", 0L);
         });
     }
 
@@ -207,6 +215,21 @@ class InertiaAutoConfigurationTest {
             assertThat(fetched).isPresent();
             assertThat(fetched.get().status()).isEqualTo(200);
             assertThat(fetched.get().body()).contains("\"component\":\"Home\"");
+        });
+    }
+
+    @Test
+    void sseBrokerDisabledByDefaultAndEnabledByProperty() {
+        web.withPropertyValues("inertia.vite.enabled=false").run(context ->
+                assertThat(context).doesNotHaveBean(InertiaSseBroker.class));
+
+        web.withPropertyValues("inertia.vite.enabled=false", "inertia.live.sse.enabled=true").run(context -> {
+            assertThat(context).hasSingleBean(InertiaSseBroker.class).hasSingleBean(InertiaSseController.class);
+            InertiaSseBroker broker = context.getBean(InertiaSseBroker.class);
+            var emitter = broker.subscribe("articles");
+            assertThat(broker.subscriberCount("articles")).isEqualTo(1);
+            broker.publish("articles", "ArticlePublished", java.util.Map.of("totalCount", 5));
+            emitter.complete();
         });
     }
 }

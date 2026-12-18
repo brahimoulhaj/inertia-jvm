@@ -58,7 +58,7 @@ export default defineConfig({
                     label: 'Guides',
                     items: [
                         'responses', 'props', 'scroll-and-live', 'shared-data', 'validation', 'error-pages',
-                        'security', 'ssr', 'testing',
+                        'security', 'ssr', 'devtools', 'testing',
                     ],
                 },
                 {

@@ -1,0 +1,65 @@
+---
+title: DevTools
+description: Inspect visits, props, headers, and timings with the Inertia DevTools browser extension.
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components'
+
+`inertia-jvm` implements the full [Inertia DevTools protocol](https://inertiajs.com/devtools): discovery headers and
+script, correlation headers, per-tab entry storage, sensitive value redaction, and the Read API.
+
+Recording is **off by default**. Enable it only in development (or for authorized developers).
+
+## Turn it on
+
+<Tabs syncKey="framework">
+<TabItem label="Spring Boot">
+
+Add to `application-dev.properties` (or `application-local.properties`):
+
+```properties
+inertia.devtools.enabled=true
+inertia.devtools.max-entries-per-tab=50
+inertia.devtools.ttl=30m
+```
+
+</TabItem>
+<TabItem label="Ktor">
+
+```kotlin
+install(InertiaPlugin) {
+    if (developmentMode) {
+        devtools {
+            maxEntriesPerTab = 50
+            ttl = 30.minutes
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## How it works
+
+1. On every recorded response, the adapter adds `X-Inertia-Devtools-Id` and `X-Inertia-Devtools-Parent-Out` (plus
+   `X-Inertia-Devtools-Base-Path` when mounted on a subpath).
+2. On initial full-page HTML responses, it appends `<script data-inertia-devtools-id type="application/json">…</script>`.
+3. The DevTools browser extension reads the ID and fetches the recorded entry from:
+   - `GET /_inertia/devtools/entries/{id}` — single entry JSON (`404` when unknown/evicted)
+   - `GET /_inertia/devtools/entries` — newest-first summaries (`component`, `type`, `exclude`, `offset`, `limit`)
+
+Read API requests are never recorded themselves.
+
+## Security & redaction
+
+- Sensitive headers (`Authorization`, `Cookie`, `Set-Cookie`, `X-CSRF-TOKEN`, `X-XSRF-TOKEN`, `X-API-KEY`) and sensitive
+  prop keys (`password`, `secret`, `token`, `api_key`, `cvv`, `ssn`, etc.) are automatically replaced with `"[REDACTED]"`.
+- Because the extension sends same-origin cookies to `/_inertia/devtools/**`, you can also restrict it with Spring
+  Security in staging environments:
+
+```java
+http.authorizeHttpRequests(auth -> auth
+        .requestMatchers("/_inertia/devtools/**").hasRole("ADMIN")
+        .anyRequest().permitAll());
+```
