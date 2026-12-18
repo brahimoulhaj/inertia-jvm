@@ -3,6 +3,7 @@ package com.azayr.inertia.ktor
 import com.azayr.inertia.InertiaEngine
 import com.azayr.inertia.InertiaRequest
 import com.azayr.inertia.JsonCodec
+import com.azayr.inertia.devtools.InertiaDevTools
 import com.azayr.inertia.ssr.HttpSsrGateway
 import com.azayr.inertia.ssr.SsrGateway
 import com.azayr.inertia.ssr.SsrProcess
@@ -16,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
@@ -74,6 +76,7 @@ public class InertiaPluginConfig {
     private val vite = ViteConfig()
     private val ssr = SsrConfig()
     private val pages = PagesConfig()
+    private val devtools = DevToolsConfig()
     internal val csrf: CsrfConfig = CsrfConfig()
     private val shared = mutableListOf<suspend (ApplicationCall) -> Map<String, Any?>>()
 
@@ -103,6 +106,12 @@ public class InertiaPluginConfig {
         pages.configure()
     }
 
+    /** Enables and configures Inertia DevTools recording and Read API (development only). */
+    public fun devtools(configure: DevToolsConfig.() -> Unit = {}) {
+        devtools.enabled = true
+        devtools.configure()
+    }
+
     /** Enables and configures server-side rendering. */
     public fun ssr(configure: SsrConfig.() -> Unit = {}) {
         ssr.enabled = true
@@ -119,6 +128,7 @@ public class InertiaPluginConfig {
         val builder = InertiaEngine.builder(json, rootView ?: template(classLoader))
             .assets(resolvedAssets)
             .ssr(ssr.build(json, resolvedAssets))
+            .devtools(if (devtools.enabled) InertiaDevTools(devtools.maxEntriesPerTab, devtools.ttl.toJavaDuration()) else null)
             .rootId(rootId)
             .fallbackHead(ssr.fallbackHead)
             .preserveBigIntegers(preserveBigIntegers)
@@ -148,6 +158,19 @@ public class InertiaPluginConfig {
             "The Inertia root template $rootTemplate is not on the classpath. Create it or set rootTemplate."
         }
         return HtmlTemplate(resource.readText())
+    }
+
+    /** Inertia DevTools browser extension integration (development only). */
+    @KtorDsl
+    public class DevToolsConfig internal constructor() {
+
+        internal var enabled: Boolean = false
+
+        /** Maximum number of recorded entries kept per browser tab. */
+        public var maxEntriesPerTab: Int = 50
+
+        /** How long recorded entries are retained before eviction. */
+        public var ttl: Duration = 30.minutes
     }
 
     /** Double-submit CSRF cookie protection (`XSRF-TOKEN` cookie + `X-XSRF-TOKEN` header). */

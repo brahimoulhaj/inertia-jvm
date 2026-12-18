@@ -8,6 +8,11 @@ import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
 /** {@link InertiaRequest} for a servlet request. */
 public final class ServletInertiaRequest implements InertiaRequest {
 
@@ -74,6 +79,34 @@ public final class ServletInertiaRequest implements InertiaRequest {
                 }
             }
         };
+    }
+
+    @Override
+    public Map<String, String> headers() {
+        Map<String, String> result = new LinkedHashMap<>();
+        Enumeration<String> names = request.getHeaderNames();
+        if (names != null) {
+            while (names.hasMoreElements()) {
+                String name = names.nextElement();
+                String value = request.getHeader(name);
+                if (value != null) {
+                    result.put(name.toLowerCase(Locale.ROOT), value);
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public String routeUri() {
+        Object pattern = request.getAttribute("org.springframework.web.servlet.HandlerMapping.bestMatchingPattern");
+        return pattern != null ? pattern.toString() : "";
+    }
+
+    @Override
+    public String routeAction() {
+        Object handler = request.getAttribute("org.springframework.web.servlet.HandlerMapping.bestMatchingHandler");
+        return handler != null ? handler.toString() : null;
     }
 
     @Override

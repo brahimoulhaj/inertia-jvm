@@ -30,7 +30,21 @@ public record InertiaProperties(
         @DefaultValue("true") boolean exposeSharedPropKeys,
         @DefaultValue Pages pages,
         @DefaultValue Vite vite,
-        @DefaultValue Ssr ssr) {
+        @DefaultValue Ssr ssr,
+        @DefaultValue Devtools devtools) {
+
+    /**
+     * Inertia DevTools browser extension integration (development only).
+     *
+     * @param enabled          whether to record entries and expose the {@code /_inertia/devtools/entries} Read API
+     * @param maxEntriesPerTab maximum number of recorded entries kept per browser tab
+     * @param ttl              how long recorded entries are retained before eviction
+     */
+    public record Devtools(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("50") int maxEntriesPerTab,
+            @DefaultValue("30m") Duration ttl) {
+    }
 
     /**
      * Page component verification.

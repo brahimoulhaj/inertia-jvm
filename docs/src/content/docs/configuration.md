@@ -41,6 +41,9 @@ Set these in `application.properties` or `application.yaml`.
 | `inertia.ssr.graal.enabled` | `false` | Render pages in-process on the JVM with `inertia-ssr-graaljs` |
 | `inertia.ssr.graal.bundle` | `classpath:/ssr/ssr-bundle.js` | Self-contained GraalJS SSR bundle |
 | `inertia.ssr.graal.pool-size` | `2` | Number of pooled GraalJS contexts |
+| `inertia.devtools.enabled` | `false` | Enable Inertia DevTools recording and Read API (dev only) |
+| `inertia.devtools.max-entries-per-tab` | `50` | Maximum DevTools entries kept per browser tab |
+| `inertia.devtools.ttl` | `30m` | How long DevTools entries are retained |
 
 ## Ktor
 
@@ -60,6 +63,7 @@ Set these in `install(InertiaPlugin) { }`.
 | `exposeSharedPropKeys` | `true` | Include `sharedProps` keys in the page object |
 | `urlResolver` | | Customizes the `url` field of every rendered page |
 | `pages { }` | | Verifies that rendered page components exist |
+| `devtools { }` | | Enables Inertia DevTools recording and Read API (dev only) |
 | `csrf { }` | | Enables `XSRF-TOKEN` double-submit CSRF cookie protection |
 | `validationErrorParser` | `"field: msg"` | Parses Ktor `RequestValidation` reasons into `(field, message)` |
 | `share { call -> }` | | Adds [props to every page](/shared-data/) |

@@ -494,6 +494,101 @@ class InertiaEngineTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void devtoolsDiscoveryCorrelationRedactionAndReadApi() {
+        var devtools = new com.azayr.inertia.devtools.InertiaDevTools(10, Duration.ofMinutes(5));
+        InertiaEngine engine = engine()
+                .devtools(devtools)
+                .share(req -> Map.of("app", "Acme"))
+                .build();
+
+        // 1. Initial full-page HTML on subpath /admin emits headers + discovery script
+        FakeRequest initial = get("/admin/users");
+        initial.contextPath = "/admin";
+        InertiaReply html = engine.respond(
+                Inertia.render("Users/Index", Map.of(
+                        "name", "Alice",
+                        "password", "s3cr3t",
+                        "stats", Inertia.defer(() -> 42, "metrics"))),
+                initial);
+        String rootId = html.headers().get(InertiaHeaders.DEVTOOLS_ID);
+        assertThat(rootId).isNotBlank();
+        assertThat(html.headers()).containsEntry(InertiaHeaders.DEVTOOLS_PARENT_OUT, rootId)
+                .containsEntry(InertiaHeaders.DEVTOOLS_BASE_PATH, "/admin");
+        assertThat(html.body()).contains(
+                "<script data-inertia-devtools-id data-inertia-devtools-base-path=\"/admin\" type=\"application/json\">\""
+                        + rootId + "\"</script>");
+
+        // 2. Follow-up deferred request keeps batch root in Parent-Out
+        FakeRequest deferredReq = inertia("GET", "/admin/users")
+                .with(InertiaHeaders.PARTIAL_COMPONENT, "Users/Index")
+                .with(InertiaHeaders.PARTIAL_DATA, "stats")
+                .with(InertiaHeaders.DEVTOOLS_TAB, "tab-1")
+                .with(InertiaHeaders.DEVTOOLS_VISIT, "visit-2")
+                .with(InertiaHeaders.DEVTOOLS_PARENT, rootId)
+                .with(InertiaHeaders.DEVTOOLS_DEFERRED, "1");
+        deferredReq.contextPath = "/admin";
+        InertiaReply deferredReply = engine.respond(
+                Inertia.render("Users/Index", Map.of("stats", Inertia.defer(() -> 42, "metrics"))),
+                deferredReq);
+        String deferredId = deferredReply.headers().get(InertiaHeaders.DEVTOOLS_ID);
+        assertThat(deferredReply.headers()).containsEntry(InertiaHeaders.DEVTOOLS_PARENT_OUT, rootId);
+
+        // 3. Prefetch returns its own id as Parent-Out (does not hijack batch root)
+        FakeRequest prefetchReq = inertia("GET", "/admin/other")
+                .with("Purpose", "prefetch")
+                .with(InertiaHeaders.DEVTOOLS_PARENT, rootId);
+        prefetchReq.contextPath = "/admin";
+        InertiaReply prefetchReply = engine.respond(Inertia.render("Other"), prefetchReq);
+        String prefetchId = prefetchReply.headers().get(InertiaHeaders.DEVTOOLS_ID);
+        assertThat(prefetchReply.headers()).containsEntry(InertiaHeaders.DEVTOOLS_PARENT_OUT, prefetchId);
+
+        // 4. Read API: GET /_inertia/devtools/entries/{id}
+        FakeRequest fetchInitial = get("/admin/_inertia/devtools/entries/" + rootId);
+        fetchInitial.contextPath = "/admin";
+        InertiaReply entryReply = engine.intercept(fetchInitial).orElseThrow();
+        assertThat(entryReply.status()).isEqualTo(200);
+        Map<String, Object> entry = page(entryReply);
+        Map<String, Object> meta = (Map<String, Object>) entry.get("__meta");
+        assertThat(meta).containsEntry("id", rootId)
+                .containsEntry("component", "Users/Index")
+                .containsEntry("requestType", "initial")
+                .containsEntry("status", 200);
+        Map<String, Object> propValues = (Map<String, Object>) entry.get("propValues");
+        assertThat(propValues).containsEntry("name", "Alice").containsEntry("password", "[REDACTED]");
+        Map<String, Object> propsMeta = (Map<String, Object>) entry.get("props");
+        assertThat((Map<String, Object>) propsMeta.get("stats"))
+                .containsEntry("inertiaType", "defer")
+                .containsEntry("deferGroup", "metrics");
+
+        // Deferred entry has requestType = deferred, batchId = rootId, visitId = visit-2
+        FakeRequest fetchDeferred = get("/admin/_inertia/devtools/entries/" + deferredId);
+        fetchDeferred.contextPath = "/admin";
+        Map<String, Object> deferredMeta = (Map<String, Object>) page(engine.intercept(fetchDeferred).orElseThrow()).get("__meta");
+        assertThat(deferredMeta).containsEntry("requestType", "deferred")
+                .containsEntry("batchId", rootId)
+                .containsEntry("tabUuid", "tab-1")
+                .containsEntry("visitId", "visit-2");
+
+        // Unknown id returns 404
+        FakeRequest missing = get("/admin/_inertia/devtools/entries/unknown");
+        missing.contextPath = "/admin";
+        assertThat(engine.intercept(missing).orElseThrow().status()).isEqualTo(404);
+
+        // 5. Read API list + filtering (Read API requests themselves are not recorded -> exactly 3 entries)
+        FakeRequest listAll = get("/admin/_inertia/devtools/entries");
+        listAll.contextPath = "/admin";
+        List<?> allSummaries = (List<?>) json.read(engine.intercept(listAll).orElseThrow().body());
+        assertThat(allSummaries).hasSize(3);
+
+        FakeRequest filtered = get("/admin/_inertia/devtools/entries?type=deferred,prefetch&exclude=prefetch");
+        filtered.contextPath = "/admin";
+        List<Map<String, Object>> onlyDeferred = (List<Map<String, Object>>) json.read(engine.intercept(filtered).orElseThrow().body());
+        assertThat(onlyDeferred).hasSize(1);
+        assertThat(onlyDeferred.get(0)).containsEntry("id", deferredId);
+    }
+
     private HttpSsrGateway ssr(String url, boolean throwOnError) {
         return new HttpSsrGateway(json, AssetProvider.none(), url, Duration.ofSeconds(2), throwOnError);
     }

@@ -3,6 +3,7 @@ package com.azayr.inertia.spring;
 import com.azayr.inertia.InertiaEngine;
 import com.azayr.inertia.InertiaSharedProps;
 import com.azayr.inertia.JsonCodec;
+import com.azayr.inertia.devtools.InertiaDevTools;
 import com.azayr.inertia.jackson.JacksonCodec;
 import com.azayr.inertia.servlet.InertiaFilter;
 import com.azayr.inertia.ssr.HttpSsrGateway;
@@ -129,11 +130,22 @@ public class InertiaAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "inertia.devtools", name = "enabled", havingValue = "true")
+    InertiaDevTools inertiaDevTools(InertiaProperties properties) {
+        InertiaProperties.Devtools devtools = properties.devtools();
+        return new InertiaDevTools(devtools.maxEntriesPerTab(), devtools.ttl());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     InertiaEngine inertiaEngine(JsonCodec json, RootView rootView, AssetProvider assets, SsrGateway ssr,
-                                ObjectProvider<InertiaSharedProps> sharedProps, InertiaProperties properties) {
+                                ObjectProvider<InertiaSharedProps> sharedProps,
+                                ObjectProvider<InertiaDevTools> devtools,
+                                InertiaProperties properties) {
         InertiaEngine.Builder builder = InertiaEngine.builder(json, rootView)
                 .assets(assets)
                 .ssr(ssr)
+                .devtools(devtools.getIfAvailable())
                 .rootId(properties.rootId())
                 .fallbackHead(properties.ssr().fallbackHead())
                 .preserveBigIntegers(properties.preserveBigIntegers())

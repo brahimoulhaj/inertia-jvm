@@ -7,6 +7,7 @@ import io.ktor.http.URLProtocol
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.origin
 import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.request.uri
 
 internal class KtorInertiaRequest(private val call: ApplicationCall, json: JsonCodec) : InertiaRequest {
@@ -32,6 +33,14 @@ internal class KtorInertiaRequest(private val call: ApplicationCall, json: JsonC
         call.application.rootPath.trim('/').let { if (it.isEmpty()) "" else "/$it" }
 
     override fun session(): InertiaSession = session
+
+    override fun headers(): Map<String, String> = buildMap {
+        call.request.headers.forEach { name, values ->
+            values.firstOrNull()?.let { put(name.lowercase(), it) }
+        }
+    }
+
+    override fun routeUri(): String = call.request.path()
 
     override fun <T : Any> unwrap(type: Class<T>): T? = if (type.isInstance(call)) type.cast(call) else null
 }

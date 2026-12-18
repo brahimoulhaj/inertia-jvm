@@ -38,6 +38,7 @@ final class PropsResolver {
     private final Map<String, Object> scroll = new LinkedHashMap<>();
     private final Map<String, Object> once = new LinkedHashMap<>();
     private final Map<String, Object> live = new LinkedHashMap<>();
+    private final Map<String, Map<String, Object>> devtoolsProps = new LinkedHashMap<>();
 
     PropsResolver(InertiaRequest request, String component) {
         this(request, component, true);
@@ -81,6 +82,11 @@ final class PropsResolver {
         return result;
     }
 
+    /** Per-prop metadata for Inertia DevTools, keyed by dotted path. */
+    Map<String, Map<String, Object>> devtoolsProps() {
+        return devtoolsProps;
+    }
+
     private Map<String, Object> resolveAll(Map<String, Object> props, String prefix, boolean parentResolved) {
         Map<String, Object> result = new LinkedHashMap<>();
         props.forEach((key, original) -> {
@@ -92,6 +98,7 @@ final class PropsResolver {
                 return;
             }
             if (!partial && excludedFromFullVisit(prop, path)) {
+                recordDevToolsProp(path, prop, false);
                 return;
             }
 
@@ -100,23 +107,86 @@ final class PropsResolver {
             if (value != prop && value instanceof Prop<?>) {
                 prop = value;
                 if (!partial && excludedFromFullVisit(prop, path)) {
+                    recordDevToolsProp(path, prop, false);
                     return;
                 }
                 value = evaluate(prop, path, parentResolved);
             }
             if (value == RESCUED) {
+                recordDevToolsProp(path, prop, true);
                 return;
             }
 
             Map<String, Object> nested = asProps(value);
-            result.put(key, nested == null
-                    ? value
-                    : resolveAll(nested, path, parentResolved || !(prop instanceof Map)));
+            if (nested == null) {
+                if (prefix.isEmpty() || prop instanceof Prop<?>) {
+                    recordDevToolsProp(path, prop, false);
+                }
+                result.put(key, value);
+            } else {
+                if (prefix.isEmpty() && prop instanceof Prop<?>) {
+                    recordDevToolsProp(path, prop, false);
+                }
+                result.put(key, resolveAll(nested, path, parentResolved || !(prop instanceof Map)));
+                if (prefix.isEmpty() && !(prop instanceof Prop<?>) && !hasChildDevToolsProp(path)) {
+                    recordDevToolsProp(path, prop, false);
+                }
+            }
         });
         return result;
     }
 
     private static final Object RESCUED = new Object();
+
+    private boolean hasChildDevToolsProp(String prefix) {
+        String dot = prefix + ".";
+        for (String key : devtoolsProps.keySet()) {
+            if (key.startsWith(dot)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void recordDevToolsProp(String path, Object prop, boolean wasRescued) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        String top = path.indexOf('.') < 0 ? path : path.substring(0, path.indexOf('.'));
+        meta.put("shared", sharedKeys.contains(top));
+        if (prop instanceof Prop<?> p) {
+            String type = p.always ? "always"
+                    : p.deferGroup != null ? "defer"
+                    : p.optional ? "optional"
+                    : p.scrollMetadata != null ? "scroll"
+                    : p.merge ? "merge"
+                    : p.once ? "once"
+                    : null;
+            if (type != null) {
+                meta.put("inertiaType", type);
+            }
+            if (p.deferGroup != null) {
+                meta.put("deferGroup", p.deferGroup);
+            }
+            if (reset.contains(path)) {
+                meta.put("reset", true);
+            }
+            if (p.once) {
+                meta.put("once", true);
+            }
+            if (!p.listeners.isEmpty()) {
+                meta.put("live", true);
+            }
+            if (p.merge || p.scrollMetadata != null) {
+                meta.put("mergeDirection", (p.prepend || prepending) ? "prepend" : "append");
+            }
+            if (p.deepMerge) {
+                meta.put("deepMerge", true);
+            }
+            if (wasRescued) {
+                meta.put("rescued", true);
+            }
+        }
+        devtoolsProps.put(path, meta);
+    }
 
     private Object evaluate(Object prop, String path, boolean parentResolved) {
         if (prop instanceof Prop<?> p) {

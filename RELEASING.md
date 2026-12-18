@@ -30,7 +30,5 @@ After 0.2.0, the first release with Ktor, open a pull request against [inertiajs
 that adds this row to the community adapters table:
 
 ```markdown
-| Java, Kotlin | Spring Boot, Ktor, Any (Servlet) | [brahimoulhaj/inertia-jvm](https://github.com/brahimoulhaj/inertia-jvm) | v3 (partial) |
+| Java, Kotlin | Spring Boot, Ktor, Any (Servlet) | [brahimoulhaj/inertia-jvm](https://github.com/brahimoulhaj/inertia-jvm) | v3 |
 ```
-
-It is partial because Precognition and the DevTools protocol are not implemented.

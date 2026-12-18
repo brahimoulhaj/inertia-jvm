@@ -46,6 +46,13 @@ public final class InertiaFilter implements Filter {
         }
         InertiaServlets.addVary(response);
         InertiaRequest inertia = new ServletInertiaRequest(request);
+        if (request.getAttribute(RESPONSE) == null) {
+            Optional<InertiaReply> reply = engine.intercept(inertia);
+            if (reply.isPresent()) {
+                InertiaServlets.write(reply.get(), response);
+                return;
+            }
+        }
         if (!inertia.isInertia()) {
             chain.doFilter(request, response);
             return;
@@ -57,11 +64,6 @@ public final class InertiaFilter implements Filter {
         if (earlier instanceof InertiaAwareResponse existing) {
             wrapped = existing;
         } else {
-            Optional<InertiaReply> reply = engine.intercept(inertia);
-            if (reply.isPresent()) {
-                InertiaServlets.write(reply.get(), response);
-                return;
-            }
             wrapped = new InertiaAwareResponse(response, inertia);
             request.setAttribute(RESPONSE, wrapped);
         }

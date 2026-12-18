@@ -3,6 +3,7 @@ package com.azayr.inertia;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The view of an HTTP request the protocol needs. Implement it to support another web framework.
@@ -93,6 +94,21 @@ public interface InertiaRequest {
     default boolean wantsJson() {
         String accept = header("Accept");
         return accept != null && accept.toLowerCase(Locale.ROOT).contains("application/json");
+    }
+
+    /** All request headers (lowercased names), used by Inertia DevTools when enabled. */
+    default Map<String, String> headers() {
+        return Map.of();
+    }
+
+    /** Matched route URI pattern (for example {@code /users/{id}}), or empty when unavailable. */
+    default String routeUri() {
+        return "";
+    }
+
+    /** Matched controller or handler identifier, or {@code null} when unavailable. */
+    default String routeAction() {
+        return null;
     }
 
     private static boolean matchesField(String field, String pattern) {

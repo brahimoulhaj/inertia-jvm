@@ -535,4 +535,25 @@ class InertiaPluginTest {
         assertThat(precog.headers["Precognition"]).isEqualTo("true")
         assertThat(precog.page()["errors"]?.jsonObject?.keys).containsExactly("email")
     }
+
+    @Test
+    fun `devtools records entries and exposes Read API`() = app({
+        devtools()
+    }) { client ->
+        val html = client.get("/home")
+        val id = html.headers["X-Inertia-Devtools-Id"]
+        assertThat(id).isNotBlank()
+        assertThat(html.headers["X-Inertia-Devtools-Parent-Out"]).isEqualTo(id)
+        assertThat(html.bodyAsText()).contains("""<script data-inertia-devtools-id type="application/json">"$id"</script>""")
+
+        val entry = client.get("/_inertia/devtools/entries/$id")
+        assertThat(entry.status).isEqualTo(HttpStatusCode.OK)
+        val meta = entry.page()["__meta"]!!.jsonObject
+        assertThat(meta["component"]?.jsonPrimitive?.content).isEqualTo("Home")
+        assertThat(meta["requestType"]?.jsonPrimitive?.content).isEqualTo("initial")
+
+        val list = client.get("/_inertia/devtools/entries")
+        assertThat(list.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(Json.parseToJsonElement(list.bodyAsText()).jsonArray).hasSize(1)
+    }
 }

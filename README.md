@@ -57,14 +57,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.4.1'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.5.0'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.4.1</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
@@ -367,6 +367,9 @@ tests, so that they run without a frontend build.
 | `inertia.ssr.process.enabled` | `false` | Run the SSR server as a child process |
 | `inertia.ssr.process.command` | `node` | |
 | `inertia.ssr.process.entry` | `build/ssr/main.js` | |
+| `inertia.devtools.enabled` | `false` | Enable Inertia DevTools recording and `/_inertia/devtools/entries` Read API (dev only) |
+| `inertia.devtools.max-entries-per-tab` | `50` | Maximum DevTools entries kept per browser tab |
+| `inertia.devtools.ttl` | `30m` | How long DevTools entries are retained |
 
 Behind a reverse proxy, set `server.forward-headers-strategy`. After a deployment, clients are told to reload the
 request's full URL, which must be the public one.
@@ -377,7 +380,7 @@ Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `S
 ## Ktor
 
 ```kotlin
-implementation("com.azayr.inertia:inertia-ktor:0.4.1")
+implementation("com.azayr.inertia:inertia-ktor:0.5.0")
 ```
 
 ```kotlin
@@ -557,7 +560,7 @@ unless it names one.
 - [x] Testing helpers for Ktor and Servlet
 - [x] Helpers that reload the page or load its deferred props from an assertion
 - [x] Assertions on the flash data of a redirect
-- [ ] Inertia DevTools
+- [x] Inertia DevTools (`inertia.devtools.enabled=true` in Spring Boot, `devtools { }` in Ktor)
 
 Features of the client packages, such as `Link`, `useForm`, prefetching, polling, optimistic updates and view
 transitions, need nothing from the server and are not listed.

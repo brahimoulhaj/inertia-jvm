@@ -17,6 +17,14 @@ public final class InertiaHeaders {
     public static final String PRECOGNITION = "Precognition";
     public static final String PRECOGNITION_VALIDATE_ONLY = "Precognition-Validate-Only";
     public static final String PRECOGNITION_SUCCESS = "Precognition-Success";
+    public static final String DEVTOOLS_ID = "X-Inertia-Devtools-Id";
+    public static final String DEVTOOLS_BASE_PATH = "X-Inertia-Devtools-Base-Path";
+    public static final String DEVTOOLS_TAB = "X-Inertia-Devtools-Tab";
+    public static final String DEVTOOLS_VISIT = "X-Inertia-Devtools-Visit";
+    public static final String DEVTOOLS_PARENT = "X-Inertia-Devtools-Parent";
+    public static final String DEVTOOLS_PARENT_OUT = "X-Inertia-Devtools-Parent-Out";
+    public static final String DEVTOOLS_DEFERRED = "X-Inertia-Devtools-Deferred";
+    public static final String DEVTOOLS_POLL = "X-Inertia-Devtools-Poll";
 
     private InertiaHeaders() {
     }

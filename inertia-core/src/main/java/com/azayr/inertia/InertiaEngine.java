@@ -1,5 +1,6 @@
 package com.azayr.inertia;
 
+import com.azayr.inertia.devtools.InertiaDevTools;
 import com.azayr.inertia.ssr.SsrGateway;
 import com.azayr.inertia.ssr.SsrMarkup;
 import com.azayr.inertia.view.RootView;
@@ -50,6 +51,7 @@ public final class InertiaEngine {
     private final boolean exposeSharedPropKeys;
     private final Function<InertiaRequest, String> urlResolver;
     private final Predicate<String> pageExists;
+    private final InertiaDevTools devtools;
 
     private InertiaEngine(Builder builder) {
         this.json = builder.json;
@@ -65,6 +67,12 @@ public final class InertiaEngine {
         this.exposeSharedPropKeys = builder.exposeSharedPropKeys;
         this.urlResolver = builder.urlResolver;
         this.pageExists = builder.buildPageExists(this.assets);
+        this.devtools = builder.devtools;
+    }
+
+    /** Returns the configured DevTools recorder, or {@code null} when DevTools is disabled. */
+    public InertiaDevTools devtools() {
+        return devtools;
     }
 
     public static Builder builder(JsonCodec json, RootView rootView) {
@@ -72,10 +80,16 @@ public final class InertiaEngine {
     }
 
     /**
-     * Checks the client's asset version. When a reply is present, send it instead of running the
-     * controller: the client reloads the page to fetch the new assets.
+     * Handles DevTools Read API requests (when enabled) and checks the client's asset version.
+     * When a reply is present, send it instead of running the controller.
      */
     public Optional<InertiaReply> intercept(InertiaRequest request) {
+        if (devtools != null) {
+            Optional<InertiaReply> readApi = devtools.handleReadApi(request, json);
+            if (readApi.isPresent()) {
+                return readApi;
+            }
+        }
         if (!request.isInertia() || !"GET".equals(request.method())) {
             return Optional.empty();
         }
@@ -85,7 +99,7 @@ public final class InertiaEngine {
         }
         InertiaReply reply = InertiaReply.of(409, InertiaHeaders.LOCATION, request.fullUrl());
         reply.headers().put(InertiaHeaders.VERSION, version);
-        return Optional.of(reply);
+        return Optional.of(recordNonPage(request, reply));
     }
 
     public InertiaReply respond(InertiaResult result, InertiaRequest request) {
@@ -93,15 +107,16 @@ public final class InertiaEngine {
             return render(response, request);
         }
         if (result instanceof InertiaRedirect redirect) {
-            return redirect(redirect, request);
+            return recordNonPage(request, redirect(redirect, request));
         }
         if (result instanceof InertiaPrecognition) {
-            return precognitionSuccess();
+            return recordNonPage(request, precognitionSuccess());
         }
         String url = ((InertiaLocation) result).url();
-        return request.isInertia()
+        InertiaReply reply = request.isInertia()
                 ? InertiaReply.of(409, InertiaHeaders.LOCATION, url)
                 : InertiaReply.of(302, "Location", url);
+        return recordNonPage(request, reply);
     }
 
     /**
@@ -118,12 +133,12 @@ public final class InertiaEngine {
     public InertiaReply validationErrors(Map<String, ?> errors, InertiaRequest request) {
         Map<String, List<String>> normalized = normalizeErrors(errors);
         if (request.isPrecognition()) {
-            return precognitionErrors(normalized, request);
+            return recordNonPage(request, precognitionErrors(normalized, request));
         }
         if (!request.isInertia() && request.wantsJson()) {
-            return unprocessable(normalized, false);
+            return recordNonPage(request, unprocessable(normalized, false));
         }
-        return redirect(Inertia.back().errors(normalized), request);
+        return recordNonPage(request, redirect(Inertia.back().errors(normalized), request));
     }
 
     /** Builds a {@code 204 No Content} Precognition success reply. */
@@ -204,7 +219,9 @@ public final class InertiaEngine {
     }
 
     private InertiaReply render(InertiaResponse response, InertiaRequest request) {
-        Map<String, Object> page = page(response, request);
+        long startNanos = System.nanoTime();
+        PropsResolver resolver = new PropsResolver(request, response.component, exposeSharedPropKeys);
+        Map<String, Object> page = page(response, request, resolver);
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Vary", InertiaHeaders.INERTIA);
 
@@ -212,19 +229,59 @@ public final class InertiaEngine {
         if (request.isInertia()) {
             headers.put(InertiaHeaders.INERTIA, "true");
             headers.put("Content-Type", "application/json");
+            recordPage(request, response.status, headers, response.component, page, resolver, startNanos);
             return new InertiaReply(response.status, headers, pageJson);
         }
 
         Optional<SsrMarkup> markup = response.ssr ? ssr.render(request, pageJson) : Optional.empty();
+        headers.put("Content-Type", "text/html;charset=UTF-8");
+        String body = markup.map(SsrMarkup::body).orElseGet(() -> clientBody(pageJson));
+        InertiaDevTools.Recorded recorded = recordPage(
+                request, response.status, headers, response.component, page, resolver, startNanos);
+        if (recorded != null) {
+            body = body + InertiaDevTools.discoveryScript(recorded.id(), request.contextPath());
+        }
         String html = rootView.render(new RootView.Context(
                 markup.map(SsrMarkup::head).orElseGet(() -> fallbackHead(response)),
-                markup.map(SsrMarkup::body).orElseGet(() -> clientBody(pageJson)),
+                body,
                 assets.tags(request.contextPath()),
                 response.viewData,
                 request,
                 page));
-        headers.put("Content-Type", "text/html;charset=UTF-8");
         return new InertiaReply(response.status, headers, html);
+    }
+
+    private InertiaDevTools.Recorded recordPage(InertiaRequest request, int status, Map<String, String> headers,
+                                                String component, Map<String, Object> page,
+                                                PropsResolver resolver, long startNanos) {
+        if (devtools == null || devtools.isReadApiRequest(request)) {
+            return null;
+        }
+        double timingMs = (System.nanoTime() - startNanos) / 1_000_000.0;
+        InertiaDevTools.Recorded recorded = devtools.record(
+                request, status, headers, component, page, resolver.devtoolsProps(),
+                page.get("props"), null, timingMs);
+        attachDevToolsHeaders(headers, recorded, request.contextPath());
+        return recorded;
+    }
+
+    private InertiaReply recordNonPage(InertiaRequest request, InertiaReply reply) {
+        if (devtools == null || devtools.isReadApiRequest(request)) {
+            return reply;
+        }
+        InertiaDevTools.Recorded recorded = devtools.record(
+                request, reply.status(), reply.headers(), null, null, Map.of(), null, null, null);
+        attachDevToolsHeaders(reply.headers(), recorded, request.contextPath());
+        return reply;
+    }
+
+    private static void attachDevToolsHeaders(Map<String, String> headers, InertiaDevTools.Recorded recorded,
+                                              String contextPath) {
+        headers.put(InertiaHeaders.DEVTOOLS_ID, recorded.id());
+        headers.put(InertiaHeaders.DEVTOOLS_PARENT_OUT, recorded.parentOut());
+        if (contextPath != null && !contextPath.isEmpty()) {
+            headers.put(InertiaHeaders.DEVTOOLS_BASE_PATH, contextPath);
+        }
     }
 
     private String fallbackHead(InertiaResponse response) {
@@ -254,7 +311,7 @@ public final class InertiaEngine {
                 + "</script>\n<div id=\"" + escapedId + "\"></div>";
     }
 
-    private Map<String, Object> page(InertiaResponse response, InertiaRequest request) {
+    private Map<String, Object> page(InertiaResponse response, InertiaRequest request, PropsResolver resolver) {
         if (pageExists != null && !pageExists.test(response.component)) {
             throw new IllegalArgumentException("Inertia page component not found: " + response.component);
         }
@@ -280,7 +337,6 @@ public final class InertiaEngine {
         }
         own.putAll(response.extraProps);
 
-        PropsResolver resolver = new PropsResolver(request, response.component, exposeSharedPropKeys);
         Object props = resolver.resolve(shared, own);
 
         Map<String, Object> flashData = storedMap(take(session, FLASH));
@@ -434,6 +490,7 @@ public final class InertiaEngine {
         private Predicate<String> pageExists;
         private List<Path> pagePaths;
         private List<String> pageExtensions;
+        private InertiaDevTools devtools;
 
         private Builder(JsonCodec json, RootView rootView) {
             this.json = Objects.requireNonNull(json, "json");
@@ -559,6 +616,12 @@ public final class InertiaEngine {
                 }
                 return false;
             };
+        }
+
+        /** Enables Inertia DevTools recording and the {@code /_inertia/devtools/entries} Read API. */
+        public Builder devtools(InertiaDevTools devtools) {
+            this.devtools = devtools;
+            return this;
         }
 
         public InertiaEngine build() {

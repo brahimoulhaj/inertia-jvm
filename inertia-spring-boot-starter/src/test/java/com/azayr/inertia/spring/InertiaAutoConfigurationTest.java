@@ -191,4 +191,22 @@ class InertiaAutoConfigurationTest {
                     .doesNotContain("\"encryptHistory\"");
         });
     }
+
+    @Test
+    void devtoolsDisabledByDefaultAndEnabledByProperty() {
+        web.withPropertyValues("inertia.vite.enabled=false").run(context ->
+                assertThat(context).doesNotHaveBean(com.azayr.inertia.devtools.InertiaDevTools.class));
+
+        web.withPropertyValues("inertia.vite.enabled=false", "inertia.devtools.enabled=true").run(context -> {
+            assertThat(context).hasSingleBean(com.azayr.inertia.devtools.InertiaDevTools.class);
+            com.azayr.inertia.InertiaEngine engine = context.getBean(com.azayr.inertia.InertiaEngine.class);
+            var reply = engine.respond(com.azayr.inertia.Inertia.render("Home"), request("/app/home"));
+            String id = reply.headers().get(com.azayr.inertia.InertiaHeaders.DEVTOOLS_ID);
+            assertThat(id).isNotBlank();
+            var fetched = engine.intercept(request("/app/_inertia/devtools/entries/" + id));
+            assertThat(fetched).isPresent();
+            assertThat(fetched.get().status()).isEqualTo(200);
+            assertThat(fetched.get().body()).contains("\"component\":\"Home\"");
+        });
+    }
 }
