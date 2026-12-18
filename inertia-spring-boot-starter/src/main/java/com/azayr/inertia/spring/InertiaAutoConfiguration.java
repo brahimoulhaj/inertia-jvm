@@ -104,15 +104,17 @@ public class InertiaAutoConfiguration {
             return delegate;
         }
         List<PathPattern> except = patterns.stream().map(PathPatternParser.defaultInstance::parse).toList();
-        return delegate.except(request -> {
-            HttpServletRequest servletRequest = request.unwrap(HttpServletRequest.class);
-            if (servletRequest == null) {
-                return false;
-            }
-            PathContainer path = PathContainer.parsePath(servletRequest.getRequestURI()
-                    .substring(servletRequest.getContextPath().length()));
-            return except.stream().anyMatch(pattern -> pattern.matches(path));
-        });
+        return delegate.except(request -> matchesAny(request, except));
+    }
+
+    private static boolean matchesAny(com.azayr.inertia.InertiaRequest request, List<PathPattern> patterns) {
+        HttpServletRequest servletRequest = request.unwrap(HttpServletRequest.class);
+        if (servletRequest == null) {
+            return false;
+        }
+        PathContainer path = PathContainer.parsePath(servletRequest.getRequestURI()
+                .substring(servletRequest.getContextPath().length()));
+        return patterns.stream().anyMatch(pattern -> pattern.matches(path));
     }
 
     @Bean
@@ -132,10 +134,21 @@ public class InertiaAutoConfiguration {
         InertiaEngine.Builder builder = InertiaEngine.builder(json, rootView)
                 .assets(assets)
                 .ssr(ssr)
+                .rootId(properties.rootId())
                 .fallbackHead(properties.ssr().fallbackHead())
-                .encryptHistory(properties.encryptHistory())
                 .preserveBigIntegers(properties.preserveBigIntegers())
-                .allErrors(properties.allErrors());
+                .allErrors(properties.allErrors())
+                .exposeSharedPropKeys(properties.exposeSharedPropKeys());
+        if (properties.encryptHistory()) {
+            builder.encryptHistory(true);
+        } else if (!properties.encryptHistoryPaths().isEmpty()) {
+            List<PathPattern> encrypted = properties.encryptHistoryPaths().stream()
+                    .map(PathPatternParser.defaultInstance::parse).toList();
+            builder.encryptHistory(request -> matchesAny(request, encrypted));
+        }
+        if (properties.pages().ensureExist()) {
+            builder.ensurePagesExist(properties.pages().paths(), properties.pages().extensions());
+        }
         sharedProps.orderedStream().forEach(builder::share);
         return builder.build();
     }

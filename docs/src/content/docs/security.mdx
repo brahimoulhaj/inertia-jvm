@@ -19,15 +19,19 @@ http.csrf(csrf -> csrf.spa());
 </TabItem>
 <TabItem label="Ktor">
 
-The adapter does not set a token cookie. Ktor's `CSRF` plugin checks where a request comes from instead:
+Enable double-submit `XSRF-TOKEN` cookie protection directly in `InertiaPlugin`:
 
 ```kotlin
-install(CSRF) {
-    originMatchesHost()
+install(InertiaPlugin) {
+    csrf {
+        secure = true // enable over HTTPS
+        except { call -> call.request.path().startsWith("/webhooks/") }
+    }
 }
 ```
 
-This needs `io.ktor:ktor-server-csrf`. Set `SameSite` to `lax` on your own login cookie too.
+The plugin sets an `XSRF-TOKEN` cookie (`SameSite=Lax`) and verifies the `X-XSRF-TOKEN` header on unsafe methods (`POST`,
+`PUT`, `PATCH`, `DELETE`, `QUERY`), returning `403` when missing or invalid.
 
 </TabItem>
 </Tabs>
@@ -69,8 +73,14 @@ post("/logout") {
 </TabItem>
 </Tabs>
 
-To encrypt a single page only, use `Inertia.render(...).encryptHistory(true)`. Browsers offer the needed cryptography on
-HTTPS and `localhost` only.
+To encrypt a single page only, use `Inertia.render(...).encryptHistory(true)`. To encrypt a controller or route group:
+
+- **Spring Boot**: annotate a controller or method with `@EncryptHistory` (or `@EncryptHistory(false)` to opt out), or set
+  `inertia.encrypt-history-paths=/billing/**,/admin/**`.
+- **Ktor**: wrap routes in `encryptHistory { ... }`, or pass a predicate `encryptHistory { call -> ... }` in
+  `InertiaPlugin`.
+
+Browsers offer the needed cryptography on HTTPS and `localhost` only.
 
 ## Props are public
 

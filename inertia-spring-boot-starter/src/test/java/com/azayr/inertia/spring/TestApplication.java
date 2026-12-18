@@ -116,6 +116,22 @@ class TestApplication {
         }
     }
 
+    @Controller
+    @EncryptHistory
+    static class SecretPages {
+
+        @GetMapping("/secret")
+        InertiaResponse secret() {
+            return Inertia.render("Secret");
+        }
+
+        @GetMapping("/secret/public")
+        @EncryptHistory(false)
+        InertiaResponse optOut() {
+            return Inertia.render("Public");
+        }
+    }
+
     @RestController
     static class Api {
 

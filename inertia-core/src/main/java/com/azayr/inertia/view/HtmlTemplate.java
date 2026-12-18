@@ -2,13 +2,16 @@ package com.azayr.inertia.view;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * A plain HTML file with placeholders: {@code {{ inertiaHead }}}, {@code {{ inertia }}} and
- * {@code {{ vite }}}. Any other placeholder prints view data, HTML-escaped, or nothing when unset.
+ * {@code {{ vite }}}. Placeholders starting with {@code page.} read from the Inertia page object
+ * (for example {@code {{ page.component }}} or {@code {{ page.url }}}); any other placeholder prints
+ * view data, HTML-escaped, or nothing when unset.
  */
 public final class HtmlTemplate implements RootView {
 
@@ -51,8 +54,25 @@ public final class HtmlTemplate implements RootView {
             case "inertia" -> context.body();
             case "inertiaHead" -> context.head();
             case "vite" -> context.assets();
-            default -> escape(Objects.toString(context.viewData().get(name), ""));
+            default -> {
+                Object resolved = name.startsWith("page.")
+                        ? lookup(context.page(), name.substring("page.".length()))
+                        : context.viewData().get(name);
+                yield escape(Objects.toString(resolved, ""));
+            }
         };
+    }
+
+    private static Object lookup(Map<String, Object> root, String path) {
+        Object current = root;
+        for (String segment : path.split("\\.")) {
+            if (current instanceof Map<?, ?> map) {
+                current = map.get(segment);
+            } else {
+                return null;
+            }
+        }
+        return current;
     }
 
     private static String escape(String value) {

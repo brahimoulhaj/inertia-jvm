@@ -22,7 +22,7 @@ Options:
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DOCS = 'https://brahimoulhaj.github.io/inertia-jvm'
 // The release of the library that the printed dependency names
-const LIBRARY_VERSION = '0.2.1'
+const LIBRARY_VERSION = '0.4.0'
 
 const STATIC = 'src/main/resources/static'
 // Major versions only: a caret would need escaping on Windows

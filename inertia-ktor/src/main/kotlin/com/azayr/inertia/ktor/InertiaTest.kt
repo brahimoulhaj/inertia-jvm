@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-private val SCRIPT_REGEX = Regex("""<script data-page="app"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+private val SCRIPT_REGEX = Regex("""<script data-page="[^"]+"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
 private val TEST_CODEC = KotlinxCodec()
 
 /** Adds Inertia visit headers to a Ktor test client request. */

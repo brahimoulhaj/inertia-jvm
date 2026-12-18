@@ -12,19 +12,38 @@ import java.util.Map;
 /**
  * Settings of the Inertia adapter.
  *
- * @param rootTemplate        HTML document of full page loads
- * @param encryptHistory      whether clients encrypt page data in the browser history by default
- * @param preserveBigIntegers whether integers outside JavaScript's safe range are sent as BigInt values
- * @param allErrors           whether invalid fields get all their messages as an array, instead of the first one
+ * @param rootTemplate         HTML document of full page loads
+ * @param rootId               HTML {@code id} of the root element and {@code data-page} script
+ * @param encryptHistory       whether clients encrypt page data in the browser history by default
+ * @param preserveBigIntegers  whether integers outside JavaScript's safe range are sent as BigInt values
+ * @param allErrors            whether invalid fields get all their messages as an array, instead of the first one
+ * @param exposeSharedPropKeys whether to include {@code sharedProps} keys in the page object
  */
 @ConfigurationProperties("inertia")
 public record InertiaProperties(
         @DefaultValue("classpath:/templates/app.html") Resource rootTemplate,
+        @DefaultValue("app") String rootId,
         @DefaultValue("false") boolean encryptHistory,
+        @DefaultValue List<String> encryptHistoryPaths,
         @DefaultValue("false") boolean preserveBigIntegers,
         @DefaultValue("false") boolean allErrors,
+        @DefaultValue("true") boolean exposeSharedPropKeys,
+        @DefaultValue Pages pages,
         @DefaultValue Vite vite,
         @DefaultValue Ssr ssr) {
+
+    /**
+     * Page component verification.
+     *
+     * @param ensureExist whether to verify that each rendered page component exists on disk
+     * @param paths       directories searched for page components
+     * @param extensions  file extensions accepted for page components
+     */
+    public record Pages(
+            @DefaultValue("false") boolean ensureExist,
+            @DefaultValue("src/main/frontend/Pages") List<Path> paths,
+            @DefaultValue({".tsx", ".ts", ".jsx", ".js", ".vue", ".svelte"}) List<String> extensions) {
+    }
 
     /**
      * Frontend assets.

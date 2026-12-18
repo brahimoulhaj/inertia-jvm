@@ -17,7 +17,14 @@ public interface RootView {
      * @param body     page object script and root element
      * @param assets   script and style tags
      * @param viewData values set with {@code withViewData}, to be escaped
+     * @param request  the current HTTP request
+     * @param page     the Inertia page object ({@code component}, {@code props}, {@code url}, {@code version}, ...)
      */
-    record Context(String head, String body, String assets, Map<String, Object> viewData, InertiaRequest request) {
+    record Context(String head, String body, String assets, Map<String, Object> viewData,
+                   InertiaRequest request, Map<String, Object> page) {
+
+        public Context(String head, String body, String assets, Map<String, Object> viewData, InertiaRequest request) {
+            this(head, body, assets, viewData, request, Map.of());
+        }
     }
 }

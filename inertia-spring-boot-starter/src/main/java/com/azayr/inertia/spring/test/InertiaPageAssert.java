@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public final class InertiaPageAssert {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final Pattern SCRIPT = Pattern.compile("<script data-page=\"app\"[^>]*>(.*?)</script>", Pattern.DOTALL);
+    private static final Pattern SCRIPT = Pattern.compile("<script data-page=\"[^\"]+\"[^>]*>(.*?)</script>", Pattern.DOTALL);
 
     @FunctionalInterface
     interface Reloader {

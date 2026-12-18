@@ -22,6 +22,7 @@ final class PropsResolver {
 
     private final boolean partial;
     private final boolean prepending;
+    private final boolean exposeSharedPropKeys;
     private final List<String> only;
     private final List<String> except;
     private final List<String> reset;
@@ -39,8 +40,13 @@ final class PropsResolver {
     private final Map<String, Object> live = new LinkedHashMap<>();
 
     PropsResolver(InertiaRequest request, String component) {
+        this(request, component, true);
+    }
+
+    PropsResolver(InertiaRequest request, String component, boolean exposeSharedPropKeys) {
         this.partial = component.equals(request.header(InertiaHeaders.PARTIAL_COMPONENT));
         this.prepending = "prepend".equals(request.header(InertiaHeaders.INFINITE_SCROLL_MERGE_INTENT));
+        this.exposeSharedPropKeys = exposeSharedPropKeys;
         this.only = list(request, InertiaHeaders.PARTIAL_DATA);
         this.except = list(request, InertiaHeaders.PARTIAL_EXCEPT);
         this.reset = list(request, InertiaHeaders.RESET);
@@ -60,7 +66,9 @@ final class PropsResolver {
     /** Page object fields describing the resolved props; empty ones are left out. */
     Map<String, Object> metadata() {
         Map<String, Object> result = new LinkedHashMap<>();
-        putIfAny(result, "sharedProps", sharedKeys);
+        if (exposeSharedPropKeys) {
+            putIfAny(result, "sharedProps", sharedKeys);
+        }
         putIfAny(result, "mergeProps", merge);
         putIfAny(result, "prependProps", prepend);
         putIfAny(result, "deepMergeProps", deepMerge);

@@ -16,6 +16,7 @@ public final class InertiaResponse implements InertiaResult {
     final Map<String, Object> viewData = new LinkedHashMap<>();
     final List<String> head = new ArrayList<>();
     String fallbackHead;
+    String url;
     int status = 200;
     Boolean encryptHistory;
     Boolean preserveBigIntegers;
@@ -56,10 +57,21 @@ public final class InertiaResponse implements InertiaResult {
         return this;
     }
 
+    /** Overrides the {@code url} field of the Inertia page object for this response. */
+    public InertiaResponse url(String url) {
+        this.url = Objects.requireNonNull(url, "url");
+        return this;
+    }
+
     /** Overrides the configured default for encrypting this page's history state. */
     public InertiaResponse encryptHistory(boolean encrypt) {
         this.encryptHistory = encrypt;
         return this;
+    }
+
+    /** The per-response history encryption override, or {@code null} when using the configured default. */
+    public Boolean encryptHistory() {
+        return encryptHistory;
     }
 
     /** Makes the client discard its encrypted history state, typically after logout. */

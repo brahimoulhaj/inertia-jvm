@@ -3,9 +3,12 @@ package com.azayr.inertia.ktor
 import com.azayr.inertia.Inertia
 import com.azayr.inertia.InertiaHeaders
 import com.azayr.inertia.InertiaReply
+import com.azayr.inertia.InertiaResponse
 import com.azayr.inertia.InertiaResult
 import io.ktor.http.ContentType
+import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
@@ -15,13 +18,25 @@ import io.ktor.server.application.ApplicationPlugin
 import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.application.Hook
 import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.createRouteScopedPlugin
+import io.ktor.server.application.hooks.CallFailed
 import io.ktor.server.application.hooks.MonitoringEvent
+import io.ktor.server.request.httpMethod
 import io.ktor.server.response.ApplicationSendPipeline
 import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RouteSelector
+import io.ktor.server.routing.RouteSelectorEvaluation
+import io.ktor.server.routing.RoutingResolveContext
+import io.ktor.util.AttributeKey
 import io.ktor.util.pipeline.PipelinePhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.function.Supplier
 
 /**
@@ -44,6 +59,8 @@ public val InertiaPlugin: ApplicationPlugin<InertiaPluginConfig> =
     createApplicationPlugin("Inertia", ::InertiaPluginConfig) {
         val json = pluginConfig.json
         val engine = pluginConfig.engine(application.environment.classLoader)
+        val csrf = pluginConfig.csrf
+        val validationErrorParser = pluginConfig.validationErrorParser
 
         pluginConfig.ssrProcess()?.let { process ->
             process.start()
@@ -55,14 +72,53 @@ public val InertiaPlugin: ApplicationPlugin<InertiaPluginConfig> =
 
         onCall { call ->
             call.response.headers.append(HttpHeaders.Vary, InertiaHeaders.INERTIA)
+            if (csrf.enabled) {
+                val cookie = call.request.cookies[csrf.cookieName]
+                if (cookie.isNullOrEmpty()) {
+                    call.response.cookies.append(
+                        Cookie(
+                            name = csrf.cookieName,
+                            value = generateCsrfToken(),
+                            path = csrf.path,
+                            secure = csrf.secure,
+                            httpOnly = false,
+                            extensions = mapOf("SameSite" to "Lax"),
+                        ),
+                    )
+                }
+                if (call.request.httpMethod !in SAFE_METHODS && !csrf.excluded(call)) {
+                    val header = call.request.headers[csrf.headerName]
+                    if (cookie.isNullOrEmpty() || header.isNullOrEmpty() || !constantTimeEquals(cookie, header)) {
+                        call.respond(HttpStatusCode.Forbidden, "Invalid CSRF token")
+                        return@onCall
+                    }
+                }
+            }
             engine.intercept(KtorInertiaRequest(call, json)).orElse(null)?.let { reply ->
                 call.respond(call.write(reply))
             }
         }
 
+        on(CallFailed) { call, cause ->
+            val reasons = validationReasons(cause) ?: return@on
+            val request = KtorInertiaRequest(call, json)
+            if (!request.isInertia && !request.isPrecognition && !request.wantsJson()) {
+                return@on
+            }
+            val errors = linkedMapOf<String, MutableList<String>>()
+            reasons.forEach { reason ->
+                val (field, message) = validationErrorParser(reason)
+                errors.getOrPut(field) { mutableListOf() }.add(message)
+            }
+            call.respond(call.write(engine.validationErrors(errors, request)))
+        }
+
         on(BeforeSessionsAreSent) { call, message ->
             val request = KtorInertiaRequest(call, json)
             if (message is InertiaResult) {
+                if (message is InertiaResponse && message.encryptHistory() == null) {
+                    call.attributes.getOrNull(ENCRYPT_HISTORY_KEY)?.let { message.encryptHistory(it) }
+                }
                 // Evaluates props and calls the SSR server, both of which may block
                 return@on call.write(withContext(Dispatchers.IO) { engine.respond(message, request) })
             }
@@ -89,6 +145,57 @@ public val InertiaPlugin: ApplicationPlugin<InertiaPluginConfig> =
  * The block runs on a thread for blocking work, while the response is rendered.
  */
 public fun <T> suspending(block: suspend () -> T): Supplier<T> = Supplier { runBlocking { block() } }
+
+/**
+ * Enables (or disables with `encrypt = false`) Inertia history encryption for all routes defined
+ * inside [build]. An explicit `InertiaResponse.encryptHistory` call still takes precedence.
+ */
+public fun Route.encryptHistory(encrypt: Boolean = true, build: Route.() -> Unit): Route {
+    val route = createChild(TransparentRouteSelector)
+    route.install(RouteEncryptHistoryPlugin) { this.encrypt = encrypt }
+    route.build()
+    return route
+}
+
+private val ENCRYPT_HISTORY_KEY = AttributeKey<Boolean>("InertiaEncryptHistory")
+private val SAFE_METHODS = setOf(HttpMethod.Get, HttpMethod.Head, HttpMethod.Options)
+private val CSRF_RANDOM = SecureRandom()
+
+private class RouteEncryptHistoryConfig {
+    var encrypt: Boolean = true
+}
+
+private val RouteEncryptHistoryPlugin = createRouteScopedPlugin("InertiaEncryptHistory", ::RouteEncryptHistoryConfig) {
+    val encrypt = pluginConfig.encrypt
+    onCall { call ->
+        call.attributes.put(ENCRYPT_HISTORY_KEY, encrypt)
+    }
+}
+
+private object TransparentRouteSelector : RouteSelector() {
+    override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int): RouteSelectorEvaluation =
+        RouteSelectorEvaluation.Transparent
+}
+
+private fun generateCsrfToken(): String {
+    val bytes = ByteArray(32)
+    CSRF_RANDOM.nextBytes(bytes)
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
+
+private fun constantTimeEquals(a: String, b: String): Boolean =
+    MessageDigest.isEqual(a.toByteArray(StandardCharsets.UTF_8), b.toByteArray(StandardCharsets.UTF_8))
+
+private fun validationReasons(cause: Throwable): List<String>? {
+    if (cause.javaClass.name != "io.ktor.server.plugins.requestvalidation.RequestValidationException") {
+        return null
+    }
+    val reasons = cause.javaClass.getMethod("getReasons").invoke(cause)
+    if (reasons !is List<*>) {
+        return null
+    }
+    return reasons.map(Any?::toString)
+}
 
 /** Whether the client is asking for Precognition live validation (`Precognition: true`). */
 public val ApplicationCall.isPrecognition: Boolean

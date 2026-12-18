@@ -420,6 +420,66 @@ class InertiaEngineTest {
         }
     }
 
+    @Test
+    void customRootIdPageInTemplateCustomUrlEnsurePagesAndHideSharedKeys() throws Exception {
+        Path pagesDir = Files.createDirectories(dir.resolve("Pages/Users"));
+        Files.writeString(pagesDir.resolve("Index.tsx"), "export default function Index() {}");
+
+        InertiaEngine engine = InertiaEngine.builder(
+                        json,
+                        new HtmlTemplate("<!-- {{ page.component }}:{{ page.url }} -->{{ inertiaHead }}{{ vite }}{{ inertia }}"))
+                .rootId("root")
+                .assets(AssetProvider.none().withVersion(() -> "v42"))
+                .share(req -> Map.of("app", "Acme"))
+                .exposeSharedPropKeys(false)
+                .urlResolver(req -> "/canonical" + req.url())
+                .ensurePagesExist(List.of(dir.resolve("Pages")), List.of(".tsx"))
+                .build();
+
+        InertiaReply html = engine.respond(Inertia.render("Users/Index"), get("/users"));
+        assertThat(html.body())
+                .startsWith("<!-- Users/Index:/canonical/users -->")
+                .contains("<script data-page=\"root\" type=\"application/json\">", "<div id=\"root\"></div>");
+
+        // Per-response url() overrides urlResolver, and sharedProps is omitted
+        InertiaReply jsonReply = engine.respond(Inertia.render("Users/Index").url("/custom"), inertia("GET", "/users"));
+        Map<String, Object> parsed = page(jsonReply);
+        assertThat(parsed.get("url")).isEqualTo("/custom");
+        assertThat(parsed.get("version")).isEqualTo("v42");
+        assertThat(parsed).doesNotContainKey("sharedProps");
+
+        // Missing page component or path traversal fails
+        assertThatThrownBy(() -> engine.respond(Inertia.render("Users/Missing"), get("/")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Users/Missing");
+        assertThatThrownBy(() -> engine.respond(Inertia.render("../secret"), get("/")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void liveBroadcastBuildsInertiaEnvelope() {
+        Map<String, Object> payload = Inertia.broadcast("OrderUpdated")
+                .prop("orders", List.of(Map.of("id", 1)))
+                .prop("deleted", null)
+                .with("orderId", 1)
+                .toMap();
+
+        assertThat(payload).containsEntry("orderId", 1);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> envelope = (Map<String, Object>) payload.get("__inertia");
+        assertThat(envelope).containsEntry("event", "OrderUpdated");
+        assertThat(envelope.get("props")).isEqualTo(new java.util.LinkedHashMap<>() {{
+            put("orders", List.of(Map.of("id", 1)));
+            put("deleted", null);
+        }});
+
+        String serialized = Inertia.broadcast().props(Map.of("count", 3)).toJson(json);
+        assertThat(json.read(serialized)).isEqualTo(Map.of("__inertia", Map.of("props", Map.of("count", 3))));
+
+        assertThatThrownBy(() -> Inertia.broadcast().with("__inertia", "x"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private HttpSsrGateway ssr(String url, boolean throwOnError) {
         return new HttpSsrGateway(json, AssetProvider.none(), url, Duration.ofSeconds(2), throwOnError);
     }

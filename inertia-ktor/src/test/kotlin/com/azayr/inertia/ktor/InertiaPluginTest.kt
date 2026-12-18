@@ -13,14 +13,21 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.setCookie
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.requestvalidation.RequestValidation
+import io.ktor.server.plugins.requestvalidation.ValidationResult
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -397,5 +404,135 @@ class InertiaPluginTest {
                 prop("now", 1)
             }
         }
+    }
+
+    @Test
+    fun `custom version, rootId, urlResolver, hidden shared keys and page check`() = app({
+        rootId = "ktor-root"
+        version = { "release-9" }
+        exposeSharedPropKeys = false
+        urlResolver = { call -> "/v2${call.request.path()}" }
+        pages { exists = { it == "Home" } }
+        share { mapOf("app" to "Acme") }
+    }) { client ->
+        val html = client.get("/home")
+        assertThat(html.bodyAsText()).contains("""data-page="ktor-root"""", """<div id="ktor-root"></div>""")
+        html.assertInertia {
+            component("Home")
+            url("/v2/home")
+            assertThat(json["version"]?.jsonPrimitive?.content).isEqualTo("release-9")
+            assertThat(json).doesNotContainKey("sharedProps")
+        }
+
+        val stale = client.get("/home") { inertia(version = "old") }
+        assertThat(stale.status).isEqualTo(HttpStatusCode.Conflict)
+        assertThat(stale.headers["X-Inertia-Version"]).isEqualTo("release-9")
+    }
+
+    @Test
+    fun `route-scoped encryptHistory encrypts only the group`() = app(
+        module = {
+            install(Sessions) { inertia() }
+            routing {
+                encryptHistory {
+                    get("/billing") { call.respond(Inertia.render("Billing")) }
+                    get("/billing/plain") { call.respond(Inertia.render("Plain").encryptHistory(false)) }
+                }
+            }
+        },
+    ) { client ->
+        client.get("/billing") { inertia() }.assertInertia {
+            assertThat(json["encryptHistory"]?.jsonPrimitive?.content).isEqualTo("true")
+        }
+        client.get("/billing/plain") { inertia() }.assertInertia {
+            assertThat(json).doesNotContainKey("encryptHistory")
+        }
+        client.get("/home") { inertia() }.assertInertia {
+            assertThat(json).doesNotContainKey("encryptHistory")
+        }
+    }
+
+    @Test
+    fun `csrf cookie protects unsafe methods`() = app({
+        csrf { except { it.request.path() == "/webhook" } }
+    }, module = {
+        install(Sessions) { inertia() }
+        routing {
+            post("/webhook") { call.respond(HttpStatusCode.OK) }
+        }
+    }) { client ->
+        val first = client.get("/home") { inertia() }
+        val token = first.setCookie().first { it.name == "XSRF-TOKEN" }.value
+        assertThat(token).isNotBlank()
+
+        // Missing or wrong header is rejected with 403
+        assertThat(client.post("/save") { inertia() }.status).isEqualTo(HttpStatusCode.Forbidden)
+        assertThat(client.post("/save") { inertia(); header("X-XSRF-TOKEN", "wrong") }.status)
+            .isEqualTo(HttpStatusCode.Forbidden)
+
+        // Matching header succeeds
+        assertThat(client.post("/save") { inertia(); header("X-XSRF-TOKEN", token) }.status)
+            .isEqualTo(HttpStatusCode.Found)
+
+        // Excluded route skips CSRF
+        assertThat(client.post("/webhook").status).isEqualTo(HttpStatusCode.OK)
+    }
+
+    @Serializable
+    data class SignupForm(val email: String, val name: String)
+
+    @Test
+    fun `RequestValidation errors are handled automatically for Inertia, useHttp and Precognition`() = app(
+        module = {
+            install(Sessions) { inertia() }
+            install(ContentNegotiation) { json() }
+            install(RequestValidation) {
+                validate<SignupForm> { form ->
+                    val errors = buildList {
+                        if ("@" !in form.email) add("email: Invalid email")
+                        if (form.name.isBlank()) add("name: Required")
+                    }
+                    if (errors.isEmpty()) ValidationResult.Valid else ValidationResult.Invalid(errors)
+                }
+            }
+            routing {
+                post("/signup") {
+                    call.receive<SignupForm>()
+                    call.respond(Inertia.redirect("/home"))
+                }
+            }
+        },
+    ) { client ->
+        // Inertia visit -> 302 back with session errors
+        val redirect = client.post("/signup") {
+            inertia()
+            header(HttpHeaders.Referrer, "http://localhost/signup")
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"bad","name":""}""")
+        }
+        assertThat(redirect.status).isEqualTo(HttpStatusCode.Found)
+        client.get("/home") { inertia() }.assertInertia {
+            error("email", "Invalid email")
+            error("name", "Required")
+        }
+
+        // useHttp -> 422 JSON
+        val http422 = client.post("/signup") {
+            header(HttpHeaders.Accept, "application/json")
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"bad","name":""}""")
+        }
+        assertThat(http422.status).isEqualTo(HttpStatusCode.UnprocessableEntity)
+        assertThat(http422.page()["errors"]?.jsonObject?.keys).containsExactlyInAnyOrder("email", "name")
+
+        // Precognition -> filtered 422
+        val precog = client.post("/signup") {
+            precognition("email")
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"bad","name":""}""")
+        }
+        assertThat(precog.status).isEqualTo(HttpStatusCode.UnprocessableEntity)
+        assertThat(precog.headers["Precognition"]).isEqualTo("true")
+        assertThat(precog.page()["errors"]?.jsonObject?.keys).containsExactly("email")
     }
 }

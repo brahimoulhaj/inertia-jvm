@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  */
 public final class InertiaServletTest {
 
-    private static final Pattern SCRIPT = Pattern.compile("<script data-page=\"app\"[^>]*>(.*?)</script>", Pattern.DOTALL);
+    private static final Pattern SCRIPT = Pattern.compile("<script data-page=\"[^\"]+\"[^>]*>(.*?)</script>", Pattern.DOTALL);
 
     private InertiaServletTest() {
     }

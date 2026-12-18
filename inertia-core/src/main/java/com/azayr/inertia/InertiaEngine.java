@@ -5,6 +5,8 @@ import com.azayr.inertia.ssr.SsrMarkup;
 import com.azayr.inertia.view.RootView;
 import com.azayr.inertia.vite.AssetProvider;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -13,6 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -37,22 +41,30 @@ public final class InertiaEngine {
     private final RootView rootView;
     private final AssetProvider assets;
     private final SsrGateway ssr;
+    private final String rootId;
     private final String fallbackHead;
     private final List<InertiaSharedProps> sharedProps;
-    private final boolean encryptHistory;
+    private final Predicate<InertiaRequest> encryptHistory;
     private final boolean preserveBigIntegers;
     private final boolean allErrors;
+    private final boolean exposeSharedPropKeys;
+    private final Function<InertiaRequest, String> urlResolver;
+    private final Predicate<String> pageExists;
 
     private InertiaEngine(Builder builder) {
         this.json = builder.json;
         this.rootView = builder.rootView;
         this.assets = builder.assets;
         this.ssr = builder.ssr;
+        this.rootId = builder.rootId;
         this.fallbackHead = builder.fallbackHead;
         this.sharedProps = List.copyOf(builder.sharedProps);
         this.encryptHistory = builder.encryptHistory;
         this.preserveBigIntegers = builder.preserveBigIntegers;
         this.allErrors = builder.allErrors;
+        this.exposeSharedPropKeys = builder.exposeSharedPropKeys;
+        this.urlResolver = builder.urlResolver;
+        this.pageExists = builder.pageExists;
     }
 
     public static Builder builder(JsonCodec json, RootView rootView) {
@@ -209,7 +221,8 @@ public final class InertiaEngine {
                 markup.map(SsrMarkup::body).orElseGet(() -> clientBody(pageJson)),
                 assets.tags(request.contextPath()),
                 response.viewData,
-                request));
+                request,
+                page));
         headers.put("Content-Type", "text/html;charset=UTF-8");
         return new InertiaReply(response.status, headers, html);
     }
@@ -233,14 +246,18 @@ public final class InertiaEngine {
         return response.fallbackHead != null ? response.fallbackHead : fallbackHead;
     }
 
-    private static String clientBody(String pageJson) {
+    private String clientBody(String pageJson) {
         // Escaping "<" rules out a closing script tag. It cannot be part of an existing JSON escape
         // sequence, whereas "/" can: some mappers already write it as "\/".
-        return "<script data-page=\"app\" type=\"application/json\">" + pageJson.replace("<", "\\u003C")
-                + "</script>\n<div id=\"app\"></div>";
+        String escapedId = rootId.replace("&", "&amp;").replace("\"", "&quot;");
+        return "<script data-page=\"" + escapedId + "\" type=\"application/json\">" + pageJson.replace("<", "\\u003C")
+                + "</script>\n<div id=\"" + escapedId + "\"></div>";
     }
 
     private Map<String, Object> page(InertiaResponse response, InertiaRequest request) {
+        if (pageExists != null && !pageExists.test(response.component)) {
+            throw new IllegalArgumentException("Inertia page component not found: " + response.component);
+        }
         InertiaSession session = request.session();
 
         Map<String, Object> shared = new LinkedHashMap<>();
@@ -263,7 +280,7 @@ public final class InertiaEngine {
         }
         own.putAll(response.extraProps);
 
-        PropsResolver resolver = new PropsResolver(request, response.component);
+        PropsResolver resolver = new PropsResolver(request, response.component, exposeSharedPropKeys);
         Object props = resolver.resolve(shared, own);
 
         Map<String, Object> flashData = storedMap(take(session, FLASH));
@@ -276,15 +293,19 @@ public final class InertiaEngine {
             flash = BigIntegers.mark(json.toTree(flash));
         }
 
+        String pageUrl = response.url != null ? response.url
+                : urlResolver != null ? urlResolver.apply(request)
+                : request.url();
+
         Map<String, Object> page = new LinkedHashMap<>();
         page.put("component", response.component);
         page.put("props", props);
-        page.put("url", request.url());
+        page.put("url", pageUrl);
         page.put("version", assets.version());
         page.putAll(resolver.metadata());
         putIfTrue(page, "preserveBigIntegers", markBigIntegers);
         putIfTrue(page, "clearHistory", take(session, CLEAR_HISTORY) != null || response.clearHistory);
-        putIfTrue(page, "encryptHistory", Objects.requireNonNullElse(response.encryptHistory, encryptHistory));
+        putIfTrue(page, "encryptHistory", response.encryptHistory != null ? response.encryptHistory : encryptHistory.test(request));
         putIfTrue(page, "preserveFragment", take(session, PRESERVE_FRAGMENT) != null);
         if (!flashData.isEmpty()) {
             page.put("flash", flash);
@@ -402,11 +423,15 @@ public final class InertiaEngine {
         private final RootView rootView;
         private AssetProvider assets = AssetProvider.none();
         private SsrGateway ssr = SsrGateway.disabled();
+        private String rootId = "app";
         private String fallbackHead = "";
         private final List<InertiaSharedProps> sharedProps = new ArrayList<>();
-        private boolean encryptHistory;
+        private Predicate<InertiaRequest> encryptHistory = request -> false;
         private boolean preserveBigIntegers;
         private boolean allErrors;
+        private boolean exposeSharedPropKeys = true;
+        private Function<InertiaRequest, String> urlResolver;
+        private Predicate<String> pageExists;
 
         private Builder(JsonCodec json, RootView rootView) {
             this.json = Objects.requireNonNull(json, "json");
@@ -420,6 +445,15 @@ public final class InertiaEngine {
 
         public Builder ssr(SsrGateway ssr) {
             this.ssr = Objects.requireNonNull(ssr);
+            return this;
+        }
+
+        /** HTML {@code id} of the root element and {@code data-page} script attribute. Defaults to {@code app}. */
+        public Builder rootId(String rootId) {
+            if (rootId == null || rootId.isBlank()) {
+                throw new IllegalArgumentException("rootId must not be blank");
+            }
+            this.rootId = rootId;
             return this;
         }
 
@@ -437,7 +471,13 @@ public final class InertiaEngine {
 
         /** Encrypts history state by default. */
         public Builder encryptHistory(boolean encrypt) {
-            this.encryptHistory = encrypt;
+            this.encryptHistory = request -> encrypt;
+            return this;
+        }
+
+        /** Encrypts history state for matching requests (for example, a route group). */
+        public Builder encryptHistory(Predicate<InertiaRequest> encrypt) {
+            this.encryptHistory = Objects.requireNonNull(encrypt, "encrypt");
             return this;
         }
 
@@ -451,6 +491,43 @@ public final class InertiaEngine {
         public Builder allErrors(boolean all) {
             this.allErrors = all;
             return this;
+        }
+
+        /** Whether to include {@code sharedProps} keys in the page object (used by instant visits). Defaults to {@code true}. */
+        public Builder exposeSharedPropKeys(boolean expose) {
+            this.exposeSharedPropKeys = expose;
+            return this;
+        }
+
+        /** Customizes the {@code url} field of every rendered page (unless overridden per response). */
+        public Builder urlResolver(Function<InertiaRequest, String> urlResolver) {
+            this.urlResolver = urlResolver;
+            return this;
+        }
+
+        /** Verifies that each rendered page component exists before rendering, throwing {@link IllegalArgumentException} otherwise. */
+        public Builder ensurePagesExist(Predicate<String> pageExists) {
+            this.pageExists = pageExists;
+            return this;
+        }
+
+        /** Verifies that each rendered page component exists under one of {@code paths} with one of {@code extensions}. */
+        public Builder ensurePagesExist(List<Path> paths, List<String> extensions) {
+            List<Path> dirs = List.copyOf(Objects.requireNonNull(paths, "paths"));
+            List<String> exts = List.copyOf(Objects.requireNonNull(extensions, "extensions"));
+            return ensurePagesExist(component -> {
+                for (Path dir : dirs) {
+                    Path normalizedDir = dir.toAbsolutePath().normalize();
+                    for (String ext : exts) {
+                        String suffix = ext.startsWith(".") ? ext : "." + ext;
+                        Path candidate = normalizedDir.resolve(component + suffix).normalize();
+                        if (candidate.startsWith(normalizedDir) && Files.isRegularFile(candidate)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
         }
 
         public InertiaEngine build() {

@@ -57,14 +57,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.2.1'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.4.0'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.2.1</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
@@ -339,9 +339,15 @@ tests, so that they run without a frontend build.
 | Property | Default | |
 | :--- | :--- | :--- |
 | `inertia.root-template` | `classpath:/templates/app.html` | HTML document of full page loads |
+| `inertia.root-id` | `app` | HTML `id` of the root element and `data-page` script |
 | `inertia.encrypt-history` | `false` | Encrypt page data in the browser history |
+| `inertia.encrypt-history-paths` | | Path patterns whose pages encrypt history, such as `/billing/**` |
 | `inertia.preserve-big-integers` | `false` | Send integers JavaScript cannot represent as `BigInt` |
 | `inertia.all-errors` | `false` | Send all messages of a field as an array, not just the first |
+| `inertia.expose-shared-prop-keys` | `true` | Include `sharedProps` keys in the page object |
+| `inertia.pages.ensure-exist` | `false` | Verify that each rendered page component exists on disk |
+| `inertia.pages.paths` | `src/main/frontend/Pages` | Directories searched for page components |
+| `inertia.pages.extensions` | `.tsx,.ts,.jsx,.js,.vue,.svelte` | File extensions accepted for page components |
 | `inertia.vite.enabled` | `true` | Add tags for Vite assets |
 | `inertia.vite.entry` | `main.tsx` | Entry module, relative to the Vite root |
 | `inertia.vite.hot-file` | `vite.hot` | File that holds the dev server's URL |
@@ -371,7 +377,7 @@ Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `S
 ## Ktor
 
 ```kotlin
-implementation("com.azayr.inertia:inertia-ktor:0.2.1")
+implementation("com.azayr.inertia:inertia-ktor:0.4.0")
 ```
 
 ```kotlin
@@ -486,12 +492,11 @@ unless it names one.
 - [x] Async controllers (Spring Boot) and suspending handlers (Ktor)
 - [x] Vite tags for the dev server and the production build
 - [x] Asset version from the Vite manifest, with a full reload when it changes
-- [x] Custom asset version (Spring Boot and Servlet)
-- [ ] Custom asset version in Ktor
-- [ ] Page object in the root template, for example to preload the page component
-- [ ] Custom `id` for the root element (always `app`)
-- [ ] Custom page URL
-- [ ] Check that the page component exists
+- [x] Custom asset version (Spring Boot, Servlet and Ktor)
+- [x] Page object in the root template (`RootView.Context#page` and `{{ page.* }}` in `HtmlTemplate`)
+- [x] Custom `id` for the root element (`inertia.root-id` / `rootId`)
+- [x] Custom page URL (`InertiaResponse#url` and `urlResolver`)
+- [x] Check that the page component exists (`inertia.pages.ensure-exist` / `ensurePagesExist`)
 
 **Redirects**
 
@@ -509,13 +514,13 @@ unless it names one.
 - [x] Once props, with expiry, custom key and forced refresh
 - [x] Infinite scroll, with a helper for Spring Data pages
 - [x] Live props on public, private, presence and encrypted channels; your application broadcasts the events
-- [ ] Helper to send new prop values inside a broadcast event
+- [x] Helper to send new prop values inside a broadcast event (`Inertia.broadcast`)
 
 **Shared and flash data**
 
 - [x] Shared props, including once props
 - [x] Shared prop keys for instant visits
-- [ ] Option to hide the shared prop keys
+- [x] Option to hide the shared prop keys (`inertia.expose-shared-prop-keys` / `exposeSharedPropKeys`)
 - [x] Flash data on pages and redirects, kept when the asset version changes
 
 **Forms and validation**
@@ -523,16 +528,15 @@ unless it names one.
 - [x] Validation errors through the session, with error bags
 - [x] First error or all errors per field
 - [x] Automatic errors from `@Valid` (Spring Boot)
-- [ ] Automatic errors from `RequestValidation` in Ktor (add them with `Inertia.back().errors(map)`)
+- [x] Automatic errors from `RequestValidation` in Ktor (`"field: message"` reasons, customizable via `validationErrorParser`)
 - [x] Validation errors as a `422` JSON response for `useHttp`
 - [x] Precognition (live validation)
 
 **Security and data safety**
 
 - [x] History encryption, for all pages or one page, and clearing the history
-- [ ] History encryption for one controller or group of routes
-- [x] CSRF token cookie (Spring Boot, through Spring Security)
-- [ ] CSRF token cookie in Ktor
+- [x] History encryption for one controller or group of routes (`@EncryptHistory` / `inertia.encrypt-history-paths` in Spring Boot, `Route.encryptHistory { }` in Ktor)
+- [x] CSRF token cookie (Spring Boot through Spring Security, and Ktor through `csrf { }`)
 - [x] Big integers as `BigInt`
 
 **Server-side rendering**

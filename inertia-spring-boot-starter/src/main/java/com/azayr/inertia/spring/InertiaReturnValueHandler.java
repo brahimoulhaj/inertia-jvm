@@ -1,11 +1,13 @@
 package com.azayr.inertia.spring;
 
 import com.azayr.inertia.InertiaEngine;
+import com.azayr.inertia.InertiaResponse;
 import com.azayr.inertia.InertiaResult;
 import com.azayr.inertia.servlet.InertiaServlets;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.Assert;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
@@ -33,7 +35,22 @@ class InertiaReturnValueHandler implements HandlerMethodReturnValueHandler {
         HttpServletResponse response = webRequest.getNativeResponse(HttpServletResponse.class);
         Assert.state(request != null && response != null, "Inertia needs a servlet request");
 
+        InertiaResult result = (InertiaResult) value;
+        if (result instanceof InertiaResponse page && page.encryptHistory() == null) {
+            EncryptHistory annotation = findEncryptHistory(returnType);
+            if (annotation != null) {
+                page.encryptHistory(annotation.value());
+            }
+        }
         container.setRequestHandled(true);
-        InertiaServlets.send(engine, (InertiaResult) value, request, response);
+        InertiaServlets.send(engine, result, request, response);
+    }
+
+    private static EncryptHistory findEncryptHistory(MethodParameter returnType) {
+        EncryptHistory onMethod = AnnotatedElementUtils.findMergedAnnotation(returnType.getExecutable(), EncryptHistory.class);
+        if (onMethod != null) {
+            return onMethod;
+        }
+        return AnnotatedElementUtils.findMergedAnnotation(returnType.getContainingClass(), EncryptHistory.class);
     }
 }

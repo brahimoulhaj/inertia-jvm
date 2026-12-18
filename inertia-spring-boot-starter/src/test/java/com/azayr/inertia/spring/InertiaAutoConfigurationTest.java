@@ -157,4 +157,38 @@ class InertiaAutoConfigurationTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void rootIdHideSharedKeysAndEnsurePagesExist(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("Home.tsx"), "export default () => null");
+        web.withPropertyValues(
+                "inertia.vite.enabled=false",
+                "inertia.root-id=custom-root",
+                "inertia.expose-shared-prop-keys=false",
+                "inertia.pages.ensure-exist=true",
+                "inertia.pages.paths=" + dir.toAbsolutePath()
+        ).run(context -> {
+            com.azayr.inertia.InertiaEngine engine = context.getBean(com.azayr.inertia.InertiaEngine.class);
+            var html = engine.respond(com.azayr.inertia.Inertia.render("Home"), request("/app/"));
+            assertThat(html.body()).contains("<script data-page=\"custom-root\"", "<div id=\"custom-root\"></div>")
+                    .doesNotContain("\"sharedProps\"");
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> engine.respond(com.azayr.inertia.Inertia.render("Nope"), request("/app/")))
+                    .isInstanceOf(IllegalArgumentException.class);
+        });
+    }
+
+    @Test
+    void encryptHistoryPathsMatchesRouteGroup() {
+        web.withPropertyValues(
+                "inertia.vite.enabled=false",
+                "inertia.encrypt-history-paths=/billing/**,/admin/**"
+        ).run(context -> {
+            com.azayr.inertia.InertiaEngine engine = context.getBean(com.azayr.inertia.InertiaEngine.class);
+            assertThat(engine.respond(com.azayr.inertia.Inertia.render("Billing"), request("/app/billing/invoices")).body())
+                    .contains("\"encryptHistory\":true");
+            assertThat(engine.respond(com.azayr.inertia.Inertia.render("Home"), request("/app/home")).body())
+                    .doesNotContain("\"encryptHistory\"");
+        });
+    }
 }

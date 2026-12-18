@@ -123,4 +123,14 @@ public final class Inertia {
                                    String... events) {
         return Inertia.<T>lazy(value).listen(channel, type, events);
     }
+
+    /** Builds a live-prop broadcast payload without an embedded event name (for event-based transports). */
+    public static LiveBroadcast broadcast() {
+        return new LiveBroadcast(null);
+    }
+
+    /** Builds a live-prop broadcast payload with an embedded event name (for channel-level transports). */
+    public static LiveBroadcast broadcast(String event) {
+        return new LiveBroadcast(Objects.requireNonNull(event, "event"));
+    }
 }

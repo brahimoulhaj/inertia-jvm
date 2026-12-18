@@ -52,6 +52,20 @@ controller is the page's only data source, so page data travels as props instead
 | needed only after a user action | `Inertia.optional`, loaded with `router.reload({ only: ['x'] })` |
 | the same for a long time | `Inertia.once(…).expiresIn(…)` |
 | a list that grows while scrolling | `Inertia.scroll`, with `<InfiniteScroll data="x">` |
+| updated in real time from the server | `Inertia.live(…, "channel", ChannelType.PUBLIC, "Event")` |
+
+## Live props with SSE
+
+Inertia v3 live props are transport-agnostic. For zero-dependency real-time updates in Spring Boot, use SSE:
+
+1. Wrap the prop in `Inertia.live(supplier, "articles", Prop.ChannelType.PUBLIC, "ArticlePublished")`.
+2. Add a `LiveSseBroker` (`ConcurrentHashMap<String, CopyOnWriteArrayList<SseEmitter>>`) and a `GET /sse/{channel}`
+   endpoint returning `SseEmitter` (`produces = MediaType.TEXT_EVENT_STREAM_VALUE`).
+3. On writes, broadcast the new prop value with `Inertia.broadcast("ArticlePublished").prop("totalCount", value).toMap()`
+   via `SseEmitter.event().name("ArticlePublished").data(payload)` (updates clients directly with no extra HTTP reload).
+4. Wire `EventSource` in `main.tsx`: `createInertiaApp({ live: { subscribe(channel, event, cb) { ... } } })`.
+   For STOMP/WebSockets, implement `subscribeToChannel(channel, cb)` instead (`Inertia.broadcast(event)` sets
+   `__inertia.event` automatically).
 
 ## Rules that the compiler does not check
 

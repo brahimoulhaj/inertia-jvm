@@ -47,6 +47,17 @@ its errors. Errors and flash data wait in the session for that next page.
 
 For an update or delete, call `form.put`, `form.patch` or `router.delete`. The redirect is the same.
 
+## Live validation (Precognition) and `useHttp`
+
+- **Precognition**: In Spring Boot, `@Valid` controllers handle Precognition (`useForm('post', '/users', …)` +
+  `form.validate('email')`) automatically—invalid fields return filtered `422` JSON, and valid requests short-circuit
+  with `204` before the method body runs. Only inject `BindingResult` + `Precognition` (`shouldValidate`, `finish`) when
+  adding custom controller checks outside `@Valid`.
+- **`useHttp`**: Non-Inertia requests with `Accept: application/json` automatically receive `422` JSON
+  `{ message, errors }` on validation failures.
+- **Ktor `RequestValidation`**: Install Ktor's `RequestValidation` and return `"field: message"` reasons; `InertiaPlugin`
+  converts them automatically for Inertia visits, `useHttp`, and Precognition.
+
 ## When it does not work
 
 | Symptom | Cause |

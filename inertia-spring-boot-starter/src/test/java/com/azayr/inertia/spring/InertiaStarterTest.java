@@ -244,6 +244,14 @@ class InertiaStarterTest {
     }
 
     @Test
+    void encryptHistoryAnnotationOnControllerAndMethod() throws Exception {
+        mvc.perform(visit(get("/secret")))
+                .andExpect(page(p -> assertThat(p.json().path("encryptHistory").asBoolean()).isTrue()));
+        mvc.perform(visit(get("/secret/public")))
+                .andExpect(page(p -> assertThat(p.json().has("encryptHistory")).isFalse()));
+    }
+
+    @Test
     void springRedirectsAreAdapted() throws Exception {
         mvc.perform(visit(put("/view-name"))).andExpect(status().isSeeOther());
         mvc.perform(visit(put("/admin"))).andExpect(status().isSeeOther())
