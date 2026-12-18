@@ -16,7 +16,7 @@ Set these in `application.properties` or `application.yaml`.
 | `inertia.preserve-big-integers` | `false` | Send integers JavaScript cannot represent as `BigInt` |
 | `inertia.all-errors` | `false` | Send all messages of a field as an array, not just the first |
 | `inertia.expose-shared-prop-keys` | `true` | Include `sharedProps` keys in the page object |
-| `inertia.pages.ensure-exist` | `false` | Verify that each rendered page component exists on disk |
+| `inertia.pages.ensure-exist` | `false` | Verify each page component exists (on disk, or in the Vite manifest inside a packaged JAR) |
 | `inertia.pages.paths` | `src/main/frontend/Pages` | Directories searched for page components |
 | `inertia.pages.extensions` | `.tsx,.ts,.jsx,.js,.vue,.svelte` | File extensions accepted for page components |
 | `inertia.vite.enabled` | `true` | Add tags for Vite assets |

@@ -57,14 +57,14 @@ The guide below is written for Spring Boot. Responses, props and shared data wor
 ### Server
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.4.0'
+implementation 'com.azayr.inertia:inertia-spring-boot-starter:0.4.1'
 ```
 
 ```xml
 <dependency>
     <groupId>com.azayr.inertia</groupId>
     <artifactId>inertia-spring-boot-starter</artifactId>
-    <version>0.4.0</version>
+    <version>0.4.1</version>
 </dependency>
 ```
 
@@ -345,7 +345,7 @@ tests, so that they run without a frontend build.
 | `inertia.preserve-big-integers` | `false` | Send integers JavaScript cannot represent as `BigInt` |
 | `inertia.all-errors` | `false` | Send all messages of a field as an array, not just the first |
 | `inertia.expose-shared-prop-keys` | `true` | Include `sharedProps` keys in the page object |
-| `inertia.pages.ensure-exist` | `false` | Verify that each rendered page component exists on disk |
+| `inertia.pages.ensure-exist` | `false` | Verify each page component exists (on disk, or in the Vite manifest inside a packaged JAR) |
 | `inertia.pages.paths` | `src/main/frontend/Pages` | Directories searched for page components |
 | `inertia.pages.extensions` | `.tsx,.ts,.jsx,.js,.vue,.svelte` | File extensions accepted for page components |
 | `inertia.vite.enabled` | `true` | Add tags for Vite assets |
@@ -377,7 +377,7 @@ Every part can be replaced by declaring a bean: `JsonCodec`, `AssetProvider`, `S
 ## Ktor
 
 ```kotlin
-implementation("com.azayr.inertia:inertia-ktor:0.4.0")
+implementation("com.azayr.inertia:inertia-ktor:0.4.1")
 ```
 
 ```kotlin

@@ -132,7 +132,7 @@ module. It evaluates a self-contained SSR bundle inside the JVM using a pool of 
 engine.
 
 ```groovy
-implementation 'com.azayr.inertia:inertia-ssr-graaljs:0.4.0'
+implementation 'com.azayr.inertia:inertia-ssr-graaljs:0.4.1'
 ```
 
 <Tabs syncKey="framework">
@@ -204,8 +204,10 @@ export default defineConfig({
 })
 ```
 
-Build the bundle before packaging your JAR (`npx vite build --config vite.graal.config.ts`). You can also plug in any
-other runtime (such as Javet / embedded V8) by implementing `SsrGateway`.
+Build the bundle before packaging your JAR (`npx vite build --config vite.graal.config.ts`). When running inside a
+Spring Boot fat JAR or Docker container, pass `-Dpolyglotimpl.AttachLibraryFailureAction=ignore` to silence Truffle's
+`truffleattach` repackaging warning. You can also plug in any other runtime (such as Javet / embedded V8) by implementing
+`SsrGateway`.
 
 ## Leave pages out
 

@@ -1,5 +1,6 @@
 package com.azayr.inertia.vite;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -15,6 +16,14 @@ public interface AssetProvider {
 
     /** Base URL of the running Vite dev server, if any. */
     default Optional<String> devServerUrl() {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether the built asset manifest contains a chunk for {@code component} (with one of
+     * {@code extensions}), or empty when no manifest is available.
+     */
+    default Optional<Boolean> hasComponent(String component, List<String> extensions) {
         return Optional.empty();
     }
 
@@ -36,6 +45,11 @@ public interface AssetProvider {
             @Override
             public Optional<String> devServerUrl() {
                 return self.devServerUrl();
+            }
+
+            @Override
+            public Optional<Boolean> hasComponent(String component, List<String> extensions) {
+                return self.hasComponent(component, extensions);
             }
         };
     }

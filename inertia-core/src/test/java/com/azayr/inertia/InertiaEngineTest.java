@@ -454,6 +454,20 @@ class InertiaEngineTest {
                 .hasMessageContaining("Users/Missing");
         assertThatThrownBy(() -> engine.respond(Inertia.render("../secret"), get("/")))
                 .isInstanceOf(IllegalArgumentException.class);
+
+        // When source directory is absent (e.g. inside a packaged Docker JAR), falls back to Vite manifest
+        String manifestWithPages = """
+                {"main.tsx": {"file": "assets/main-1.js"},
+                 "Pages/Articles/Index.tsx": {"file": "assets/Index-1.js"}}""";
+        InertiaEngine packaged = engine()
+                .assets(vite(manifestWithPages))
+                .ensurePagesExist(List.of(dir.resolve("no-such-pages-dir")), List.of(".tsx", ".vue"))
+                .build();
+        assertThat(packaged.respond(Inertia.render("Articles/Index"), inertia("GET", "/articles")).status())
+                .isEqualTo(200);
+        assertThatThrownBy(() -> packaged.respond(Inertia.render("Articles/Missing"), inertia("GET", "/articles")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Articles/Missing");
     }
 
     @Test

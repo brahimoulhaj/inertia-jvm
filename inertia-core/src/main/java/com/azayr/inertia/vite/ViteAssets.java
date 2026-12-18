@@ -90,6 +90,25 @@ public final class ViteAssets implements AssetProvider {
         return devServerUrl().map(this::devTags).orElseGet(() -> buildTags(contextPath));
     }
 
+    @Override
+    public Optional<Boolean> hasComponent(String component, List<String> extensions) {
+        Manifest current = manifest();
+        if (current == null) {
+            return Optional.empty();
+        }
+        for (String ext : extensions) {
+            String suffix = ext.startsWith(".") ? ext : "." + ext;
+            String target = component + suffix;
+            for (Object rawKey : current.chunks().keySet()) {
+                String key = String.valueOf(rawKey);
+                if (key.equals(target) || key.endsWith("/" + target)) {
+                    return Optional.of(true);
+                }
+            }
+        }
+        return Optional.of(false);
+    }
+
     private String devTags(String url) {
         String base = escape(url);
         StringBuilder tags = new StringBuilder();

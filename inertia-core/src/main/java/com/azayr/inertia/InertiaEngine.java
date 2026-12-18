@@ -64,7 +64,7 @@ public final class InertiaEngine {
         this.allErrors = builder.allErrors;
         this.exposeSharedPropKeys = builder.exposeSharedPropKeys;
         this.urlResolver = builder.urlResolver;
-        this.pageExists = builder.pageExists;
+        this.pageExists = builder.buildPageExists(this.assets);
     }
 
     public static Builder builder(JsonCodec json, RootView rootView) {
@@ -432,6 +432,8 @@ public final class InertiaEngine {
         private boolean exposeSharedPropKeys = true;
         private Function<InertiaRequest, String> urlResolver;
         private Predicate<String> pageExists;
+        private List<Path> pagePaths;
+        private List<String> pageExtensions;
 
         private Builder(JsonCodec json, RootView rootView) {
             this.json = Objects.requireNonNull(json, "json");
@@ -508,26 +510,55 @@ public final class InertiaEngine {
         /** Verifies that each rendered page component exists before rendering, throwing {@link IllegalArgumentException} otherwise. */
         public Builder ensurePagesExist(Predicate<String> pageExists) {
             this.pageExists = pageExists;
+            this.pagePaths = null;
+            this.pageExtensions = null;
             return this;
         }
 
-        /** Verifies that each rendered page component exists under one of {@code paths} with one of {@code extensions}. */
+        /**
+         * Verifies that each rendered page component exists under one of {@code paths} with one of
+         * {@code extensions}. When none of {@code paths} exist on disk (for example, inside a
+         * packaged production JAR), falls back to checking the built asset manifest.
+         */
         public Builder ensurePagesExist(List<Path> paths, List<String> extensions) {
-            List<Path> dirs = List.copyOf(Objects.requireNonNull(paths, "paths"));
-            List<String> exts = List.copyOf(Objects.requireNonNull(extensions, "extensions"));
-            return ensurePagesExist(component -> {
+            this.pageExists = null;
+            this.pagePaths = List.copyOf(Objects.requireNonNull(paths, "paths"));
+            this.pageExtensions = List.copyOf(Objects.requireNonNull(extensions, "extensions"));
+            return this;
+        }
+
+        private Predicate<String> buildPageExists(AssetProvider assets) {
+            if (pageExists != null) {
+                return pageExists;
+            }
+            if (pagePaths == null) {
+                return null;
+            }
+            List<Path> dirs = pagePaths;
+            List<String> exts = pageExtensions;
+            return component -> {
+                boolean anyDirOnDisk = false;
                 for (Path dir : dirs) {
                     Path normalizedDir = dir.toAbsolutePath().normalize();
-                    for (String ext : exts) {
-                        String suffix = ext.startsWith(".") ? ext : "." + ext;
-                        Path candidate = normalizedDir.resolve(component + suffix).normalize();
-                        if (candidate.startsWith(normalizedDir) && Files.isRegularFile(candidate)) {
-                            return true;
+                    if (Files.isDirectory(normalizedDir)) {
+                        anyDirOnDisk = true;
+                        for (String ext : exts) {
+                            String suffix = ext.startsWith(".") ? ext : "." + ext;
+                            Path candidate = normalizedDir.resolve(component + suffix).normalize();
+                            if (candidate.startsWith(normalizedDir) && Files.isRegularFile(candidate)) {
+                                return true;
+                            }
                         }
                     }
                 }
+                if (!anyDirOnDisk) {
+                    Optional<Boolean> inManifest = assets.hasComponent(component, exts);
+                    if (inManifest.isPresent()) {
+                        return inManifest.get();
+                    }
+                }
                 return false;
-            });
+            };
         }
 
         public InertiaEngine build() {
