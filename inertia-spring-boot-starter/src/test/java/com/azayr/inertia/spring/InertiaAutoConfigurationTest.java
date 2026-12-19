@@ -225,6 +225,12 @@ class InertiaAutoConfigurationTest {
 
         web.withPropertyValues("inertia.vite.enabled=false", "inertia.live.sse.enabled=true").run(context -> {
             assertThat(context).hasSingleBean(InertiaSseBroker.class).hasSingleBean(InertiaSseController.class);
+            var mapping = new org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping();
+            mapping.setApplicationContext(context);
+            mapping.setEmbeddedValueResolver(context.getBeanFactory()::resolveEmbeddedValue);
+            mapping.afterPropertiesSet();
+            assertThat(mapping.getHandlerMethods().keySet())
+                    .anyMatch(info -> info.getPatternValues().contains("/_inertia/sse/{channel}"));
             InertiaSseBroker broker = context.getBean(InertiaSseBroker.class);
             var emitter = broker.subscribe("articles");
             assertThat(broker.subscriberCount("articles")).isEqualTo(1);
