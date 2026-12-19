@@ -10,7 +10,8 @@ const broken = []
 
 for (const [file, content] of html) {
     const current = `${BASE}/${file.replace(/index\.html$/, '')}`
-    for (const [, href] of content.matchAll(/<a\b[^>]*?\shref="([^"]*)"/g)) {
+    for (const [tag, href] of content.matchAll(/<a\b[^>]*?\shref="([^"]*)"[^>]*>/g)) {
+        if (/\bdata-version-link\b/.test(tag)) continue
         if (/^[a-z]+:/i.test(href)) continue
         const { pathname, hash } = new URL(href, `http://docs${current}`)
         const target = decodeURI(pathname).slice(BASE.length + 1)

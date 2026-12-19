@@ -1,15 +1,44 @@
 ---
+import { DOCS_VERSION, DOCS_VERSIONS, relativeDocPath, versionHref } from '../site.mjs'
+
 const { entry, sidebar } = Astro.locals.starlightRoute
 const group = sidebar.find(
     (item) => item.type === 'group' && item.entries.some((link) => link.type === 'link' && link.isCurrent),
 )
+const defaultVersion = DOCS_VERSIONS.find((v) => v.default) ?? DOCS_VERSIONS[0]
+const isPreviewBranch = DOCS_VERSION.id === 'main'
+const latestHref = versionHref(defaultVersion, relativeDocPath(Astro.url.pathname))
 ---
 
+{isPreviewBranch && (
+    <p class="version-banner" role="note">
+        You are viewing the documentation for the <code>main</code> branch.
+        <a href={latestHref} data-version-link>Switch to {defaultVersion.label} (latest)</a>.
+    </p>
+)}
 {group && <p class="group">{group.label}</p>}
 <h1 id="_top">{entry.data.title}</h1>
 {entry.data.description && <p class="description">{entry.data.description}</p>}
 
 <style>
+    .version-banner {
+        margin: 0 0 1.25rem;
+        padding: 0.65rem 0.9rem;
+        border: 1px solid var(--line);
+        border-left: 2px solid var(--ember);
+        background: var(--surface);
+        color: var(--sl-color-gray-2);
+        font-size: var(--sl-text-sm);
+        line-height: 1.5;
+    }
+    .version-banner code {
+        color: var(--sl-color-white);
+    }
+    .version-banner a {
+        color: var(--ice);
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
     .group {
         margin: 0 0 0.75rem;
         color: var(--ember-text);

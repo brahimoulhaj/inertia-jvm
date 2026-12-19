@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/check-links.mjs",
-    "preview": "astro preview"
+    "build:versions": "node scripts/build-versions.mjs",
+    "preview": "astro preview",
+    "preview:versions": "node scripts/build-versions.mjs && node scripts/preview-versions.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",

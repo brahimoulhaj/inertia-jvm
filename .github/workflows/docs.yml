@@ -1,46 +1,128 @@
 name: Docs
 
-# Builds the documentation site and publishes it to https://brahimoulhaj.github.io/inertia-jvm/
+# Builds versioned documentation and publishes it to https://brahimoulhaj.github.io/inertia-jvm/
+# - `0.x` (default): built from the latest `v0.*` tag and served at /inertia-jvm/
+# - `main`: built from the `main` branch and served at /inertia-jvm/main/
 on:
   push:
     branches: [main]
-    paths: &paths
+    tags: ['v0.*']
+  pull_request:
+    paths:
       - docs/**
       - README.md                   # holds the feature list
       - cli/template/**             # shown in the manual setup
       - .github/workflows/docs.yml
-  pull_request:
-    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.ref }}
+  group: docs-${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  check-pr:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: docs
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: docs/package.json
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
+      - name: Build 0.x
+        env:
+          DOCS_VERSION: 0.x
+        run: npm run build
+      - name: Build main
+        env:
+          DOCS_VERSION: main
+        run: npm run build
+
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          path: docs/dist
+          ref: main
+          fetch-depth: 0
+          path: src-main
+
+      - name: Resolve 0.x release ref
+        id: release
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v0.* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="$(git -C src-main tag --list 'v0.*' --sort=-v:refname | head -n 1)"
+          fi
+
+          if [[ -n "$TAG" ]] && git -C src-main show "${TAG}:docs/src/site.mjs" 2>/dev/null | grep -q 'DOCS_VERSION'; then
+            echo "ref=$TAG" >> "$GITHUB_OUTPUT"
+            echo "separate=true" >> "$GITHUB_OUTPUT"
+            echo "Building 0.x from tag $TAG"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+            echo "separate=false" >> "$GITHUB_OUTPUT"
+            echo "No v0.* tag with DOCS_VERSION support yet (latest: ${TAG:-none}); building 0.x from main"
+          fi
+
+      - name: Checkout 0.x tag
+        if: steps.release.outputs.separate == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          path: src-0x
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: src-main/docs/package.json
+          cache: npm
+          cache-dependency-path: src-main/docs/package-lock.json
+
+      - name: Build main docs (/inertia-jvm/main/)
+        working-directory: src-main/docs
+        env:
+          DOCS_VERSION: main
+        run: |
+          npm ci
+          npm run build
+          mkdir -p "$GITHUB_WORKSPACE/pages-dist/main"
+          cp -r dist/. "$GITHUB_WORKSPACE/pages-dist/main/"
+
+      - name: Build 0.x docs (/inertia-jvm/)
+        shell: bash
+        env:
+          DOCS_VERSION: 0.x
+        run: |
+          if [[ "${{ steps.release.outputs.separate }}" == "true" ]]; then
+            DOCS_DIR="$GITHUB_WORKSPACE/src-0x/docs"
+            cd "$DOCS_DIR"
+            npm ci
+          else
+            DOCS_DIR="$GITHUB_WORKSPACE/src-main/docs"
+            cd "$DOCS_DIR"
+          fi
+          npm run build
+          mkdir -p "$GITHUB_WORKSPACE/pages-dist"
+          cp -r dist/. "$GITHUB_WORKSPACE/pages-dist/"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

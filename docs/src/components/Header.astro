@@ -3,10 +3,12 @@ import Search from 'virtual:starlight/components/Search'
 import SiteTitle from 'virtual:starlight/components/SiteTitle'
 import SocialIcons from 'virtual:starlight/components/SocialIcons'
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
+import VersionSelect from './VersionSelect.astro'
 ---
 
 <div class="header">
     <SiteTitle />
+    <VersionSelect />
     <div class="search print:hidden"><Search /></div>
     <div class="actions print:hidden"><SocialIcons /><ThemeSelect /></div>
 </div>
